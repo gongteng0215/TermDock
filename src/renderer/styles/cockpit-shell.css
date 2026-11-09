@@ -20,6 +20,10 @@
 }
 
 /* The star-field is app-owned so Tech keeps its scene on transparent windows. */
+.cockpit-scene {
+  display: contents;
+}
+
 .cockpit-shell::before {
   content: "";
   position: absolute;
@@ -387,6 +391,23 @@
 
 .cockpit-module .panel__heading-main {
   gap: 8px;
+}
+
+/* File controls must keep their content height when the rail is short. Let the
+ * list viewport shrink instead of collapsing the mode buttons into the binding. */
+.cockpit-module[data-testid="cockpit-files"] > .cockpit-module__header,
+.cockpit-module[data-testid="cockpit-files"] .workbench-section--sftp > :not(.sftp-drop-zone) {
+  flex-shrink: 0;
+}
+
+.cockpit-module[data-testid="cockpit-files"] .sftp-binding {
+  margin: 2px 0 4px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.cockpit-module[data-testid="cockpit-files"] .sftp-drop-zone {
+  min-height: 72px;
 }
 
 /* Cockpit owns the Health title and its compact controls. The default panel

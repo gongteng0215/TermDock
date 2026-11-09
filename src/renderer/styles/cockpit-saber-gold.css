@@ -1,0 +1,295 @@
+/* Saber owns its royal gold UI palette. The saved accent remains available
+ * when another shell is selected; no preference migration is needed. */
+:root[data-ui-theme="saber"] {
+  --saber-gold: #dcbf78;
+  --saber-gold-bright: #f4dda1;
+  --saber-gold-soft: #d8c392;
+  --saber-gold-muted: #b9a57f;
+  --saber-text: #ead8ad;
+  --saber-gold-line: rgba(220, 191, 120, .30);
+  --saber-gold-line-strong: rgba(220, 191, 120, .56);
+  --saber-gold-tint: rgba(220, 191, 120, .10);
+  --saber-gold-gradient: linear-gradient(90deg, #ad8746, #dcbf78, #f4dda1);
+  --accent: var(--saber-gold);
+  --accent-strong: var(--saber-gold-bright);
+  --accent-muted: #4c4026;
+  --accent-warm: var(--saber-gold-soft);
+  --accent-button: #dcbf78;
+  --accent-button-border: #ebd093;
+  --accent-button-hover: #ecd298;
+  --accent-button-hover-border: #f4dda1;
+  --cockpit-cyan: var(--saber-gold);
+  --cockpit-cyan-soft: var(--saber-gold-bright);
+  --cockpit-line: var(--saber-gold-line);
+  --cockpit-muted: var(--saber-gold-muted);
+  --text-main: var(--saber-text);
+  --text-soft: var(--saber-gold-soft);
+  --text-faint: var(--saber-gold-muted);
+  --text-muted: var(--saber-gold-muted);
+  --theme-brand-text: var(--saber-gold-bright);
+  --theme-heading-strong: var(--saber-gold-bright);
+  --theme-meta-muted: var(--saber-gold-muted);
+  --theme-meta-warn: var(--saber-gold-bright);
+  --theme-form-label: var(--saber-gold-soft);
+  --theme-inspector-tab-idle: var(--saber-gold-soft);
+  --theme-border-base: #655638;
+  --theme-border-soft: #3f3b32;
+  --theme-border-strong: #a48b56;
+  --theme-bg-panel-hover: #242a34;
+  --theme-bg-panel-active: #30302d;
+  --theme-glow: 0 0 18px rgba(220, 191, 120, .08);
+  --theme-drop-bg: var(--saber-gold-tint);
+  --theme-drop-ring: var(--saber-gold-line-strong);
+  --theme-panel-inset-left: rgba(244, 221, 161, .04);
+  --theme-panel-sheen: rgba(244, 221, 161, .04);
+  --theme-topbar-inset: rgba(244, 221, 161, .04);
+  --theme-topbar-ring: rgba(220, 191, 120, .12);
+  --theme-profile-text: var(--saber-gold-bright);
+  --ui-title: var(--saber-gold-bright);
+  --ui-title-muted: var(--saber-gold-soft);
+  --ui-card-border: var(--saber-gold-line);
+  --ui-card-hover-border: var(--saber-gold-line-strong);
+  --ui-card-hover-bg: #242a34;
+  --ui-surface-border: var(--saber-gold-line);
+  --ui-surface-highlight: inset 0 1px 0 rgba(244, 221, 161, .06);
+  --ui-hover-border: var(--saber-gold-line-strong);
+  --ui-hover-bg: var(--saber-gold-tint);
+  --ui-hover-shadow: inset 1px 0 0 rgba(220, 191, 120, .3);
+  --ui-selected-bg: linear-gradient(100deg, #353329, #162238);
+  --ui-selected-border: var(--saber-gold-line-strong);
+  --ui-active-bg: linear-gradient(100deg, #353329, #162238);
+  --ui-active-text: var(--saber-gold-bright);
+  --ui-active-border: var(--saber-gold-line-strong);
+  --ui-active-inset: rgba(244, 221, 161, .18);
+  --ui-active-ring: rgba(220, 191, 120, .20);
+  --ui-focus-ring: rgba(220, 191, 120, .40);
+  --ui-focus-ring-soft: rgba(220, 191, 120, .16);
+  --ui-divider: rgba(220, 191, 120, .14);
+  --ui-divider-strong: rgba(220, 191, 120, .28);
+  --ui-status-info: var(--saber-gold-soft);
+  --ui-status-warn: var(--saber-gold-bright);
+  --success-text: #a4e1bf;
+  --danger-text: #ffc3d1;
+  --ui-status-success: var(--success-text);
+  --ui-status-danger: var(--danger-text);
+  --ok: var(--success-text);
+  --scrollbar-track: #101a2b;
+  --scrollbar-track-elevated: #152137;
+  --scrollbar-thumb: #b69a5c;
+  --scrollbar-thumb-elevated: #c5a966;
+  --scrollbar-thumb-hover: #dcbf78;
+  --scrollbar-thumb-active: #f4dda1;
+  --saber-resource-cpu: #80afd9;
+  --saber-resource-memory: #92d9b4;
+  --saber-resource-disk: #e8b570;
+  --saber-resource-gpu: #77ccb8;
+  --saber-resource-vram: #baa1df;
+  --saber-resource-network: #80c7e8;
+  --saber-resource-load: #baa1df;
+  --saber-resource-swap: #c4a4ed;
+}
+
+/* Primary actions need dark ink on the gold fill. Secondary controls inherit
+ * warm text from the palette; destructive/failed/success states keep meaning. */
+html[data-ui-theme="saber"] .primary-button { color: #10182a; }
+html[data-ui-theme="saber"] a { color: var(--saber-gold-bright); }
+html[data-ui-theme="saber"] :is(input, select, textarea) { accent-color: var(--saber-gold); caret-color: var(--saber-gold-bright); }
+html[data-ui-theme="saber"] :is(input, textarea)::placeholder { color: var(--saber-gold-muted); opacity: 1; }
+html[data-ui-theme="saber"] :is(input, textarea, .modal, .cockpit-module, .cockpit-transfer)::selection {
+  color: #10182a;
+  background: var(--saber-gold);
+}
+html[data-ui-theme="saber"] :is(.icon-button, .secondary-button, .session-filter-toggle, .workbench-inspector-tab) {
+  color: var(--saber-gold-soft);
+}
+html[data-ui-theme="saber"] :is(.icon-button, .secondary-button, .session-filter-toggle, .workbench-inspector-tab).is-active {
+  color: var(--saber-gold-bright);
+}
+html[data-ui-theme="saber"] .icon-button--danger { color: var(--theme-danger-text); }
+html[data-ui-theme="saber"] .secondary-button--danger { color: var(--ui-status-danger); }
+html[data-ui-theme="saber"] :is(.tab__activity.is-busy, .tab__activity.is-unknown, .tab__activity.is-checking) {
+  color: var(--saber-gold-bright);
+}
+
+/* Shell graphics that otherwise retain hard-coded cyan from the Tech shell. */
+html[data-ui-theme="saber"] :is(.cockpit-chip, .cockpit-transfer-strip__retry) {
+  color: var(--saber-gold-soft);
+  border-color: var(--saber-gold-line);
+  background: var(--saber-gold-tint);
+}
+html[data-ui-theme="saber"] .cockpit-transfer-strip__file strong { color: var(--saber-gold-bright); }
+html[data-ui-theme="saber"] .cockpit-transfer-strip__file small { color: var(--saber-gold-muted); }
+html[data-ui-theme="saber"] .cockpit-transfer-strip__progress small,
+html[data-ui-theme="saber"] .cockpit-transfer-strip__count strong { color: var(--saber-gold); }
+html[data-ui-theme="saber"] .cockpit-transfer-strip__count span { color: var(--saber-gold-soft); }
+html[data-ui-theme="saber"] .cockpit-transfer-strip__progress > i::after {
+  box-shadow: 0 0 8px rgba(220, 191, 120, .20);
+}
+html[data-ui-theme="saber"] .app-window-chrome__button { color: var(--saber-gold-soft); }
+
+/* Text roles missed by the older shell palette: files, session details,
+ * diagnostics, forwarding, history, snippets, operations and retry dialogs. */
+html[data-ui-theme="saber"] :is(
+  .first-run-card__steps span, .session-explorer__active-detail,
+  .sftp-list__meta, .sftp-list__mtime, .sftp-list--compact .sftp-list__meta--compact-size,
+  .sftp-transfer__time, .inspector-context-card__eyebrow, .inspector-context-card__detail,
+  .session-meta dt, .server-health__target-row, .command-history-panel__target-row,
+  .server-health-card__label, .server-health-card__meta, .server-health-info-item__label,
+  .server-health-processes__title, .server-health-processes__item--header,
+  .server-health-services__item--details span, .server-health-services__item--details small,
+  .server-health-table__row--header, .server-health__footnote, .command-history-panel__meta,
+  .settings-port-forward-item__meta, .settings-port-forward-events-metric__meta,
+  .settings-port-forward-event-item__meta, .settings-port-forward-event-item__correlation,
+  .settings-disconnect-report-item__meta, .snippet-manager__count,
+  .operation-center__meta, .operation-center__meta--muted, .session-template-list__meta,
+  .retry-center__metric-label, .retry-center__metric-meta, .retry-center__group-meta,
+  .retry-center__path, .retry-center__meta
+) { color: var(--saber-gold-muted); }
+html[data-ui-theme="saber"] :is(
+  .sftp-list__name--directory, .sftp-list__name--plain, .sftp-list__mode--directory,
+  .sftp-list__mode--file, .sftp-list__mode--symlink, .sftp-list__mode--other,
+  .sftp-transfer, .sftp-transfer--running, .server-health-processes__item,
+  .server-health-table__row, .server-health__refreshing, .command-history-panel__more,
+  .command-history-manager__command code, .snippet-manager__list-button,
+  .settings-port-forward-section__title, .settings-port-forward-event-item__title,
+  .settings-port-forward-event-item__message, .settings-disconnect-report-item__message,
+  .settings-diagnostics-update-card__summary, .session-template-tools__summary,
+  .session-template-list__name, .operation-center__control-title, .operation-center__tab-title,
+  .retry-center__metric-value, .retry-center__group-title, .retry-center__name,
+  .app-inline-hint-panel__text, .app-dialog__message
+) { color: var(--saber-text); }
+html[data-ui-theme="saber"] :is(.sftp-list__kind-dot, .sftp-list__kind-dot--directory,
+  .sftp-list__kind-dot--file, .sftp-list__kind-dot--symlink, .sftp-list__kind-dot--other) {
+  background: var(--saber-gold);
+}
+html[data-ui-theme="saber"] .sftp-transfer--completed { color: var(--ui-status-success); }
+html[data-ui-theme="saber"] .sftp-transfer--failed { color: var(--ui-status-danger); }
+html[data-ui-theme="saber"] .sftp-context-menu {
+  border-color: var(--saber-gold-line-strong);
+  background: var(--saber-panel);
+  color: var(--saber-text);
+}
+html[data-ui-theme="saber"] :is(.sftp-context-menu__item:hover, .sftp-transfer__cancel:hover) {
+  border-color: var(--saber-gold-line-strong);
+  background: var(--ui-hover-bg);
+}
+html[data-ui-theme="saber"] .sftp-context-menu__item:disabled { color: var(--saber-gold-muted); }
+html[data-ui-theme="saber"] .sftp-transfer__cancel {
+  color: var(--saber-gold-soft);
+  border-color: var(--saber-gold-line);
+  background: var(--saber-gold-tint);
+}
+html[data-ui-theme="saber"] .sftp-drop-zone.is-active { border-color: var(--saber-gold); }
+html[data-ui-theme="saber"] .sftp-delete-progress__bar {
+  background: linear-gradient(90deg, transparent, rgba(220, 191, 120, .35) 24%, var(--saber-gold-bright) 52%, rgba(220, 191, 120, .35) 80%, transparent);
+}
+
+/* Ordinary supporting surfaces keep navy with gold borders and hover tints. */
+html[data-ui-theme="saber"] :is(
+  .inspector-context-card, .settings-safety-rule, .settings-hotkey-row,
+  .settings-port-forward-list-shell, .settings-port-forward-events-metric,
+  .settings-port-forward-event-item, .settings-disconnect-reports-shell,
+  .settings-diagnostics-update-card, .session-template-tools, .session-template-manager__sidebar,
+  .session-template-env-vars, .sftp-view-mode-toggle, .sftp-transfer-panel,
+  .sftp-delete-progress__track, .command-history-manager__list-shell, .command-history-panel__more,
+  .snippet-manager__column, .snippet-manager__editor, .snippet-manager__parameter-card,
+  .snippet-manager__list-shell, .operation-center__card, .retry-center__metric,
+  .retry-center__list-shell, .retry-center__group-item, .app-inline-hint-panel,
+  .server-health-info-item, .server-health-detail-tab, .workbench-inspector-tabs,
+  .workbench-inspector-tab
+) { border-color: var(--saber-gold-line); background: var(--saber-panel); }
+html[data-ui-theme="saber"] :is(
+  .settings-safety-rule:hover, .settings-hotkey-row:hover, .sftp-transfer:hover,
+  .settings-port-forward-events-metric:hover, .snippet-manager__column:hover,
+  .snippet-manager__editor:hover, .snippet-manager__parameter-card:hover,
+  .operation-center__card:hover, .retry-center__metric:hover,
+  .retry-center__group-item:hover, .workbench-inspector-tab:hover
+) { background: var(--ui-hover-bg); border-color: var(--saber-gold-line-strong); }
+html[data-ui-theme="saber"] :is(.server-health-detail-tab.is-active, .workbench-inspector-tab.is-active) {
+  color: var(--saber-gold-bright);
+  border-color: var(--saber-gold-line-strong);
+  background: var(--ui-active-bg);
+}
+html[data-ui-theme="saber"] :is(.settings-port-forward-status-badge, .settings-diagnostics-update-card__badge,
+  .operation-center__state, .retry-center__status):where(:not(.is-error):not(.is-failed):not(.is-degraded):not(.is-active):not(.is-success):not(.is-warning):not(.retry-center__status--failed):not(.retry-center__status--completed):not(.retry-center__status--canceled)) {
+  color: var(--saber-gold-soft);
+  border-color: var(--saber-gold-line);
+  background: var(--saber-gold-tint);
+}
+html[data-ui-theme="saber"] :is(.retry-center__status--queued, .retry-center__status--running) {
+  color: var(--saber-gold-bright);
+  border-color: var(--saber-gold-line-strong);
+  background: var(--saber-gold-tint);
+}
+html[data-ui-theme="saber"] .workbench-inspector-tab__badge { background: var(--saber-gold-tint); }
+html[data-ui-theme="saber"] .operation-center__state.is-active {
+  color: var(--saber-gold-bright);
+  border-color: var(--saber-gold-line-strong);
+  background: var(--saber-gold-tint);
+}
+html[data-ui-theme="saber"] .operation-center__state.is-success {
+  color: var(--ui-status-success);
+  border-color: color-mix(in srgb, var(--ui-status-success) 45%, transparent);
+  background: color-mix(in srgb, var(--ui-status-success) 10%, var(--saber-panel));
+}
+
+/* Resource colors describe data, independently of the gold interaction palette. */
+html[data-ui-theme="saber"] :is([data-resource="cpu"], .server-health-card--cpu) { --resource-color: var(--saber-resource-cpu); }
+html[data-ui-theme="saber"] :is([data-resource="memory"], .server-health-card--memory) { --resource-color: var(--saber-resource-memory); }
+html[data-ui-theme="saber"] :is([data-resource="disk"], .server-health-card--disk) { --resource-color: var(--saber-resource-disk); }
+html[data-ui-theme="saber"] :is([data-resource="gpu"], .server-health-card--gpu) { --resource-color: var(--saber-resource-gpu); }
+html[data-ui-theme="saber"] [data-resource="vram"] { --resource-color: var(--saber-resource-vram); }
+html[data-ui-theme="saber"] .server-health-card--network { --resource-color: var(--saber-resource-network); }
+html[data-ui-theme="saber"] .server-health-card--load { --resource-color: var(--saber-resource-load); }
+html[data-ui-theme="saber"] .server-health-card--swap { --resource-color: var(--saber-resource-swap); }
+html[data-ui-theme="saber"] :is(.saber-health-strip__metric, .server-health-meter, .server-health-usage-meter) {
+  --health-accent: var(--resource-color, var(--saber-resource-cpu));
+}
+html[data-ui-theme="saber"] .server-health-meter:not(.is-alert) .server-health-meter__fill {
+  background: var(--health-accent);
+}
+html[data-ui-theme="saber"] .server-health-detail-tab { color: var(--saber-gold-soft); }
+html[data-ui-theme="saber"] .server-health-card:not(.is-alert) {
+  --gauge-color: var(--resource-color, var(--saber-gold));
+  --gauge-track: #283044;
+  --health-accent: var(--resource-color, var(--saber-gold));
+  border-color: var(--saber-gold-line);
+}
+html[data-ui-theme="saber"] .modal .server-health-card:not(.is-alert) { background: var(--saber-panel); }
+html[data-ui-theme="saber"] .server-health-card:not(.is-alert)::before { background: var(--resource-color, var(--saber-gold)); }
+html[data-ui-theme="saber"] .server-health-card.is-alert .server-health-usage-meter { --health-accent: #e8a077; }
+html[data-ui-theme="saber"] .cockpit-module .server-health-card {
+  background: radial-gradient(circle at center, var(--saber-panel) calc(50% - var(--gauge-thickness)), transparent calc(50% - var(--gauge-thickness) + .5px)),
+    conic-gradient(from -90deg, var(--gauge-color) calc(var(--gauge-pct, 0) * 1%), var(--gauge-track) 0);
+}
+html[data-ui-theme="saber"] .cockpit-module[data-testid="cockpit-health"] :is(.workbench-section__status, .server-health__fleet-summary) { color: var(--saber-gold-muted); }
+html[data-ui-theme="saber"] .server-health-gpu-device__vendor {
+  color: var(--saber-resource-gpu);
+  border-color: color-mix(in srgb, var(--saber-resource-gpu) 35%, transparent);
+}
+html[data-ui-theme="saber"] .fleet-trend-resource__legend .is-cpu { color: var(--saber-resource-cpu); }
+html[data-ui-theme="saber"] .fleet-trend-resource__legend .is-memory { color: var(--saber-resource-memory); }
+html[data-ui-theme="saber"] .fleet-trend-resource__legend .is-disk { color: var(--saber-resource-disk); }
+html[data-ui-theme="saber"] .fleet-trend__cpu { stroke: var(--saber-resource-cpu); }
+html[data-ui-theme="saber"] .fleet-trend__memory { stroke: var(--saber-resource-memory); stroke-dasharray: 5 3; }
+html[data-ui-theme="saber"] .fleet-trend__disk { stroke: var(--saber-resource-disk); }
+html[data-ui-theme="saber"] .fleet-trend__load1 { stroke: #5fcbff; }
+html[data-ui-theme="saber"] .fleet-trend__load5 { stroke: #8fdbff; stroke-dasharray: 4 3; }
+html[data-ui-theme="saber"] .fleet-trend__load15 { stroke: #7798b1; stroke-dasharray: 1 3; }
+html[data-ui-theme="saber"] .fleet-trend__network-tx { stroke: var(--saber-resource-vram); stroke-dasharray: 5 3; }
+
+/* Chromium's standard scrollbar-color can supersede WebKit pseudo-elements.
+ * Theme BOTH paths, including real outer scrollports and non-hovered lists. */
+html[data-ui-theme="saber"] * { scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track); }
+html[data-ui-theme="saber"] *:hover { scrollbar-color: var(--scrollbar-thumb-elevated) var(--scrollbar-track-elevated); }
+html[data-ui-theme="saber"] *::-webkit-scrollbar-track { background: var(--scrollbar-track); }
+html[data-ui-theme="saber"] *::-webkit-scrollbar-thumb { background: var(--scrollbar-thumb); }
+html[data-ui-theme="saber"] *:hover::-webkit-scrollbar-thumb { background: var(--scrollbar-thumb-elevated); }
+html[data-ui-theme="saber"] *::-webkit-scrollbar-thumb:hover { background: var(--scrollbar-thumb-hover); }
+html[data-ui-theme="saber"] *::-webkit-scrollbar-thumb:active { background: var(--scrollbar-thumb-active); }
+html[data-ui-theme="saber"] *::-webkit-scrollbar-corner { background: var(--scrollbar-track); }
+
+html[data-ui-theme="saber"] .settings-saber-palette { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding: 10px 12px; border: 1px solid var(--saber-gold-line); border-radius: var(--radius-sm); background: var(--saber-gold-tint); }
+html[data-ui-theme="saber"] .settings-saber-palette__swatch { width: 48px; height: 18px; border: 1px solid var(--saber-gold-line-strong); border-radius: 4px; background: var(--saber-gold-gradient); }
+html[data-ui-theme="saber"] .settings-saber-palette strong { color: var(--saber-gold-bright); }
+html[data-ui-theme="saber"] .settings-saber-palette .hint { flex-basis: 100%; margin: 0; }

@@ -26,6 +26,8 @@ import { SqliteSessionStore } from "./storage/sqlite/sqlite-session-store.js";
 import { SqliteTransferStore } from "./storage/sqlite/sqlite-transfer-store.js";
 import { SqliteOperationsStore } from "./storage/sqlite/sqlite-operations-store.js";
 import { TerminalService } from "./terminal/terminal-service.js";
+import { applyThemeIcon } from "./theme-icon.js";
+import { TERMDOCK_APP_ID } from "./taskbar-theme-shortcuts.js";
 
 const isMac = process.platform === "darwin";
 const __filename = fileURLToPath(import.meta.url);
@@ -50,6 +52,8 @@ if (smokeUserDataOverride) {
 
 // Required for per-pixel alpha on Windows before app ready.
 if (process.platform === "win32") {
+  // Match the NSIS shortcut and window AppUserModelID before any UI exists.
+  app.setAppUserModelId(TERMDOCK_APP_ID);
   app.commandLine.appendSwitch("enable-transparent-visuals");
 }
 
@@ -120,10 +124,28 @@ function createWindow(): void {
     mainWindow.setAutoHideMenuBar(true);
     mainWindow.setMenuBarVisibility(false);
   }
-  mainWindow.once("ready-to-show", () => {
-    if (!mainWindow.isDestroyed()) {
-      mainWindow.setBackgroundColor("#00000000");
-      mainWindow.show();
+  mainWindow.once("ready-to-show", async () => {
+    let iconWaitTimer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      // The renderer already restores the saved skin to this attribute. Apply
+      // its native icon while hidden, before Explorer creates a visible group.
+      const themeId: unknown = await Promise.race([
+        mainWindow.webContents.executeJavaScript(
+          'document.documentElement.dataset.uiTheme || localStorage.getItem("termdock.ui-theme.v1") || "default"'
+        ),
+        new Promise<never>((_resolve, reject) => {
+          iconWaitTimer = setTimeout(() => reject(new Error("Skin icon startup lookup timed out")), 1500);
+        })
+      ]);
+      if (!mainWindow.isDestroyed()) applyThemeIcon(mainWindow, themeId);
+    } catch (error) {
+      appLogger.log("warn", "main:theme-icon", "Could not prepare the skin icon before showing the window.", error);
+    } finally {
+      if (iconWaitTimer) clearTimeout(iconWaitTimer);
+      if (!mainWindow.isDestroyed()) {
+        mainWindow.setBackgroundColor("#00000000");
+        mainWindow.show();
+      }
     }
   });
   const markTransparentChrome = () => {

@@ -112,6 +112,8 @@ const api = {
     writeClipboardText: (value: string) =>
       ipcRenderer.invoke("system:writeClipboardText", value) as Promise<void>,
     minimizeWindow: () => ipcRenderer.invoke("system:minimizeWindow") as Promise<void>,
+    setThemeIcon: (themeId: import("../shared/ui-theme-icon.js").UiThemeIconId) =>
+      ipcRenderer.invoke("system:setThemeIcon", themeId) as Promise<void>,
     toggleMaximizeWindow: () =>
       ipcRenderer.invoke("system:toggleMaximizeWindow") as Promise<boolean>,
     closeWindow: () => ipcRenderer.invoke("system:closeWindow") as Promise<void>,

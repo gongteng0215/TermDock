@@ -85,6 +85,7 @@ export {
 } from "../terminal-command-history-storage";
 
 interface TerminalWorkspaceProps {
+  saberTheme?: boolean;
   language: AppLanguage;
   tabs: TerminalTab[];
   activeTabId: string | null;
@@ -163,8 +164,19 @@ const DEFAULT_TERMINAL_THEME: ITheme = {
   selectionBackground: "#244e7f"
 };
 
+// Only default ink, cursor and selection are themed; explicit ANSI colors and
+// the user's editor-mode palettes remain under the terminal application's control.
+const SABER_TERMINAL_THEME: ITheme = {
+  ...DEFAULT_TERMINAL_THEME,
+  background: "#00000000",
+  foreground: "#ead8ad",
+  cursor: "#f4dda1",
+  selectionBackground: "#60502f"
+};
+
 function buildTerminalEditorStyleSignature(options: {
   isEditorMode: boolean;
+  saberTheme?: boolean;
   themeId: TerminalEditorFocusThemeId;
   typographyId: TerminalEditorFocusTypographyId;
   fontId: TerminalEditorFocusFontId;
@@ -172,7 +184,7 @@ function buildTerminalEditorStyleSignature(options: {
   cursorId: TerminalEditorFocusCursorId;
 }): string {
   if (!options.isEditorMode) {
-    return "shell";
+    return options.saberTheme ? "shell|saber" : "shell";
   }
   return `editor|${options.themeId}|${options.typographyId}|${options.fontId}|${options.rhythmId}|${options.cursorId}`;
 }
@@ -466,6 +478,7 @@ function getTerminalCommandHistorySourceLabel(source: TerminalCommandHistorySour
 }
 
 export function TerminalWorkspace({
+  saberTheme = false,
   language: _language,
   tabs,
   activeTabId,
@@ -851,6 +864,7 @@ export function TerminalWorkspace({
       const isEditorMode = editorFocusModeEnabled && (tabEditorModes[tabId] ?? false);
       const nextSignature = buildTerminalEditorStyleSignature({
         isEditorMode,
+        saberTheme,
         themeId: editorFocusThemeId,
         typographyId: editorFocusTypographyId,
         fontId: editorFocusFontId,
@@ -874,7 +888,7 @@ export function TerminalWorkspace({
         : DEFAULT_TERMINAL_CURSOR;
       instance.terminal.options.theme = isEditorMode
         ? getTerminalEditorFocusTheme(editorFocusThemeId)
-        : DEFAULT_TERMINAL_THEME;
+        : saberTheme ? SABER_TERMINAL_THEME : DEFAULT_TERMINAL_THEME;
       instance.terminal.options.fontSize = nextTypography.fontSize;
       instance.terminal.options.lineHeight = nextTypography.lineHeight;
       instance.terminal.options.fontFamily = nextFontFamily;
@@ -905,6 +919,7 @@ export function TerminalWorkspace({
     editorFocusTypographyId,
     fitTerminal,
     scheduleDeferredFit,
+    saberTheme,
     tabEditorModes
   ]);
 
@@ -2141,6 +2156,9 @@ export function TerminalWorkspace({
       }
 
       const terminal = new Terminal({
+        // Must be enabled before open(), including terminals created before a
+        // later skin switch. Opaque non-Saber/editor themes still keep their fill.
+        allowTransparency: true,
         convertEol: false,
         cursorBlink: true,
         scrollback: 5000,
@@ -2152,7 +2170,7 @@ export function TerminalWorkspace({
         fontWeightBold: DEFAULT_TERMINAL_FONT_WEIGHT_BOLD,
         cursorStyle: DEFAULT_TERMINAL_CURSOR_STYLE,
         cursorWidth: DEFAULT_TERMINAL_CURSOR_WIDTH,
-        theme: DEFAULT_TERMINAL_THEME
+        theme: saberTheme ? SABER_TERMINAL_THEME : DEFAULT_TERMINAL_THEME
       });
       const fitAddon = new FitAddon();
       terminal.loadAddon(fitAddon);
@@ -2284,6 +2302,7 @@ export function TerminalWorkspace({
     scheduleDeferredFit,
     sendTerminalInput,
     proposeTabEditorMode,
+    saberTheme,
     setTabStatus,
     tabs,
     terminalApi
@@ -2628,7 +2647,9 @@ export function TerminalWorkspace({
           document.querySelector(".app__overlays") ?? document.body
         ) : null}
       </div>
-      {isCommandHistoryOpen ? (
+      {/* Escape the terminal panel's isolated stacking context so the modal
+          backdrop covers sibling rails, HUD and companion as well. */}
+      {isCommandHistoryOpen ? createPortal(
         <div
           className="modal-backdrop"
           onMouseDown={(event) => {
@@ -2745,9 +2766,10 @@ export function TerminalWorkspace({
               </button>
             </div>
           </div>
-        </div>
+        </div>,
+        document.querySelector(".app__overlays") ?? document.body
       ) : null}
-      {isSearchDialogOpen ? (
+      {isSearchDialogOpen ? createPortal(
         <div
           className="modal-backdrop"
           onMouseDown={(event) => {
@@ -2785,7 +2807,8 @@ export function TerminalWorkspace({
               </div>
             </form>
           </div>
-        </div>
+        </div>,
+        document.querySelector(".app__overlays") ?? document.body
       ) : null}
     </>
   );

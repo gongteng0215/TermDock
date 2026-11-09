@@ -1,0 +1,738 @@
+/* Saber: royal-blue cloth, silver armor and warm Excalibur trim.
+ * The frame and actor share the reference scene; live controls occupy its cutouts. */
+:root[data-ui-theme="saber"] {
+  --saber-panel: #0b1730;
+  --saber-terminal: #070f20;
+  --saber-footer-height: 34px;
+  --saber-unit: min(calc(100vw / 1606), calc((100vh - var(--saber-footer-height)) / 934));
+  --saber-scene-width: 100vw;
+  --saber-scene-height: calc(979 * var(--saber-unit));
+  --saber-scene-left: 0px;
+  --saber-scene-top: max(0px, calc((100vh - var(--saber-footer-height) - 934 * var(--saber-unit)) / 2));
+  --saber-upright-x: calc(var(--saber-scene-width) * .7633872976);
+  /* Widen the chassis, but keep the actor proportional and its elbow on the
+   * upright (source frame x=1226, actor elbow x=1242). */
+  --saber-actor-right: calc(var(--saber-scene-width) - var(--saber-upright-x) - 364 * var(--saber-unit));
+  --saber-crest: url("../assets/saber/saber-crest.png");
+  --cockpit-green: #92d9b4;
+  --cockpit-amber: var(--saber-gold);
+  --cockpit-panel: var(--saber-panel);
+  --cockpit-mono: "JetBrains Mono", "Cascadia Mono", "SF Mono", Consolas, monospace;
+  --theme-bg-deep: #050b1c;
+  --theme-bg-mid: #09152c;
+  --theme-bg-app: #070f22;
+  --theme-bg-elevated: #101f3b;
+  --theme-bg-sidebar: #0a1630;
+  --theme-bg-panel: #0d1b36;
+  --theme-bg-panel-2: #132443;
+  --theme-bg-terminal: var(--saber-terminal);
+  --theme-panel-blur: 0px;
+  --theme-radius-sm: 5px;
+  --theme-radius-md: 8px;
+  --theme-radius-lg: 12px;
+  --theme-radius-panel: 8px;
+  --theme-radius-control: 5px;
+  --theme-font-ui: "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+  --theme-letter-spacing: 0.01em;
+  --theme-status-dot: #92d9b4;
+  --theme-status-dot-ring: rgba(146, 217, 180, 0.16);
+  --theme-panel-edge: rgba(2, 6, 18, 0.94);
+  --theme-panel-inset-right: rgba(220, 191, 120, 0.05);
+  --theme-profile-border: rgba(220, 191, 120, 0.36);
+  --theme-profile-bg: #142442;
+  --ui-card-bg: #0d1c36;
+  --ui-surface-bg: #0c1830;
+  --ui-selected-shadow: inset 2px 0 0 var(--saber-gold);
+}
+
+html[data-ui-theme="saber"] .cockpit-shell {
+  padding: 0;
+  background: #050b1c;
+}
+
+html[data-ui-theme="saber"] .cockpit-shell::before {
+  background: linear-gradient(120deg, #071125, #0b1931 70%, #13294a);
+}
+
+html[data-ui-theme="saber"] .saber-theme-banner__label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+html[data-ui-theme="saber"] .cockpit-top-hud__panel {
+  border: 1px solid rgba(220, 191, 120, 0.4);
+  border-radius: 4px 4px 10px 10px;
+  background: linear-gradient(115deg, #14294c, #0b1730);
+  box-shadow: inset 0 1px 0 rgba(244, 221, 161, 0.12), 0 8px 20px #03091d;
+}
+
+html[data-ui-theme="saber"] .cockpit-top-hud__danger {
+  border-left-color: rgba(220, 191, 120, 0.22) !important;
+}
+
+html[data-ui-theme="saber"] .cockpit-top-hud__copy strong {
+  letter-spacing: 0.04em;
+}
+
+html[data-ui-theme="saber"] :is(.cockpit-module, .cockpit-terminal, .cockpit-transfer) {
+  border: 1px solid rgba(220, 191, 120, 0.34);
+  border-top-color: rgba(220, 191, 120, 0.55);
+  border-radius: 8px;
+  background-color: var(--saber-panel) !important;
+  background-image: linear-gradient(var(--saber-panel), var(--saber-panel)) !important;
+  box-shadow: inset 0 1px 0 rgba(244, 221, 161, 0.08), 0 8px 22px rgba(2, 6, 18, 0.4);
+}
+
+html[data-ui-theme="saber"] :is(.cockpit-module.is-focus, .cockpit-terminal.is-focus, .cockpit-transfer.is-focus) {
+  border-color: rgba(220, 191, 120, 0.68);
+  box-shadow: inset 0 1px 0 rgba(246, 232, 187, 0.16), 0 0 18px rgba(220, 191, 120, 0.09);
+}
+
+html[data-ui-theme="saber"] .cockpit-module__header {
+  align-items: center;
+  min-height: 25px;
+  padding-bottom: 7px;
+  margin-bottom: 3px;
+  border-bottom-color: rgba(220, 191, 120, 0.2);
+}
+
+html[data-ui-theme="saber"] .cockpit-module__title {
+  color: var(--saber-gold-bright);
+  font-size: 11px;
+  letter-spacing: 0.09em;
+}
+
+html[data-ui-theme="saber"] .cockpit-module .hint {
+  color: var(--text-muted);
+}
+
+html[data-ui-theme="saber"] .cockpit-module .sftp-view-mode-toggle {
+  gap: 3px;
+  padding: 2px;
+}
+
+html[data-ui-theme="saber"] .cockpit-module .sftp-view-mode-toggle .secondary-button {
+  height: auto;
+  min-height: 22px;
+  padding: 2px 7px;
+  line-height: 1.2;
+}
+
+html[data-ui-theme="saber"] .cockpit-module__body > :is(.panel__section, section),
+html[data-ui-theme="saber"] .cockpit-module :is(.panel, .panel__section, .workbench-section),
+html[data-ui-theme="saber"] .cockpit-transfer :is(.transfer-dock, .transfer-dock__panel) {
+  background-color: var(--saber-panel) !important;
+  background-image: none !important;
+  border-color: var(--ui-divider);
+}
+
+html[data-ui-theme="saber"] .cockpit-module__health-action {
+  height: 22px;
+  padding-inline: 7px;
+  border-color: rgba(220, 191, 120, 0.32);
+  background: #162b4c;
+  color: var(--saber-text);
+  font-size: 9px;
+}
+
+html[data-ui-theme="saber"] .cockpit-module__health-action.is-pinned {
+  border-color: rgba(146, 217, 180, 0.55);
+  color: #a4e1bf;
+}
+
+html[data-ui-theme="saber"] .cockpit-module__health-action:hover:not(:disabled) {
+  border-color: var(--saber-gold);
+  background: #282b32;
+}
+
+html[data-ui-theme="saber"] .cockpit-module :is(.session-list__host, .session-folder-list__meta, .sftp-list__meta, .command-history-panel__meta) {
+  color: var(--text-muted);
+}
+
+html[data-ui-theme="saber"] .cockpit-module :is(.session-list__name, .session-folder-list__name, .sftp-list__name) {
+  color: var(--saber-text);
+}
+
+html[data-ui-theme="saber"] .cockpit-terminal > .terminal-tabs {
+  background: #112344 !important;
+  border-bottom-color: rgba(220, 191, 120, 0.32);
+}
+
+html[data-ui-theme="saber"] .terminal-tabs .tab {
+  color: var(--saber-gold-soft);
+  border-right-color: rgba(220, 191, 120, 0.16);
+  min-height: 30px;
+}
+
+html[data-ui-theme="saber"] .terminal-tabs .tab.is-active {
+  color: var(--saber-gold-bright);
+  background: linear-gradient(180deg, #343329, #162238);
+  box-shadow: inset 0 2px 0 var(--saber-gold), inset 0 -1px 0 rgba(220, 191, 120, 0.12);
+}
+
+html[data-ui-theme="saber"] .cockpit-terminal > .terminal-stage,
+html[data-ui-theme="saber"] .cockpit-terminal :is(.panel--center, .terminal-workspace) {
+  background-color: var(--saber-terminal) !important;
+}
+
+html[data-ui-theme="saber"] .terminal-empty {
+  isolation: isolate;
+  overflow: auto;
+  background: var(--saber-terminal);
+}
+
+html[data-ui-theme="saber"] .terminal-empty__title {
+  color: var(--saber-gold-bright);
+  font-size: 18px;
+  text-shadow: 0 2px 8px #03081b;
+}
+
+html[data-ui-theme="saber"] .terminal-empty__hint {
+  color: var(--saber-gold-soft);
+  max-width: 34ch;
+}
+
+html[data-ui-theme="saber"] .server-health-meter__heading {
+  color: var(--saber-gold-muted);
+}
+
+html[data-ui-theme="saber"] .server-health-meter:not(.is-alert) .server-health-meter__heading strong {
+  color: var(--saber-text);
+}
+
+html[data-ui-theme="saber"] .server-health-meter__track {
+  border-color: rgba(220, 191, 120, 0.24);
+  background: #080f22;
+}
+
+html[data-ui-theme="saber"] .server-health-dashboard__facts > div {
+  background: #10203b;
+  border-color: rgba(220, 191, 120, 0.18);
+}
+
+html[data-ui-theme="saber"] .server-health-dashboard__facts span {
+  color: var(--saber-gold-muted);
+}
+
+html[data-ui-theme="saber"] .server-health-dashboard__facts strong {
+  color: var(--saber-text);
+}
+
+html[data-ui-theme="saber"] .cockpit-transfer-strip__progress {
+  background: #1c2d4a;
+}
+
+html[data-ui-theme="saber"] .cockpit-transfer-strip__progress > i {
+  background: linear-gradient(90deg, #ad8746, var(--saber-gold-bright));
+}
+
+html[data-ui-theme="saber"] .cockpit-bottom-dock {
+  width: min(680px, 100%);
+  height: 56px;
+  min-height: 56px;
+  max-height: none;
+  aspect-ratio: auto;
+  padding: 4px;
+  border: 1px solid rgba(220, 191, 120, 0.45);
+  border-radius: 8px 8px 3px 3px;
+  overflow: hidden;
+  background: linear-gradient(180deg, #162a4a, #0a1630);
+  box-shadow: inset 0 1px 0 rgba(244, 221, 161, 0.12), 0 6px 18px rgba(2, 6, 18, 0.4);
+}
+
+html[data-ui-theme="saber"] .cockpit-bottom-dock__terminal-mask,
+html[data-ui-theme="saber"] .cockpit-bottom-dock__item::before {
+  display: none;
+}
+
+html[data-ui-theme="saber"] .cockpit-bottom-dock__hitgrid {
+  position: relative;
+  inset: auto;
+  width: 100%;
+  height: 100%;
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+  gap: 3px;
+}
+
+html[data-ui-theme="saber"] .cockpit-bottom-dock__item {
+  display: grid;
+  grid-template-rows: 20px auto;
+  align-content: center;
+  justify-items: center;
+  gap: 3px;
+  border-radius: 4px;
+  color: var(--saber-gold-soft);
+  padding: 3px 1px;
+}
+
+html[data-ui-theme="saber"] .cockpit-bottom-dock__item :is(svg, span) {
+  position: relative;
+  display: block;
+  width: auto;
+  height: auto;
+  opacity: 1;
+  overflow: visible;
+  color: currentColor;
+}
+
+html[data-ui-theme="saber"] .cockpit-bottom-dock__item svg {
+  width: 18px;
+  height: 18px;
+}
+
+html[data-ui-theme="saber"] .cockpit-bottom-dock__item span {
+  font: 600 8px/1 var(--theme-font-ui);
+  letter-spacing: 0.015em;
+}
+
+html[data-ui-theme="saber"] .cockpit-bottom-dock__item:is(.is-active, :focus-visible) {
+  color: var(--saber-gold-bright);
+  background: #30302d;
+  box-shadow: inset 0 2px 0 var(--saber-gold);
+  outline: none;
+}
+
+html[data-ui-theme="saber"] .cockpit-bottom-dock__item:not(.is-active):hover {
+  background: #242a34;
+  color: var(--saber-text);
+}
+
+html[data-ui-theme="saber"] .app-window-chrome__panel {
+  background: #0c1830;
+  border-color: rgba(220, 191, 120, 0.35);
+}
+
+html[data-ui-theme="saber"] .app-window-chrome__drag,
+html[data-ui-theme="saber"] .app-window-chrome__drag span {
+  color: var(--text-muted);
+}
+
+html[data-ui-theme="saber"] .app-window-chrome__divider {
+  background: rgba(220, 191, 120, 0.3);
+}
+
+html[data-ui-theme="saber"] .app-window-chrome__button:hover {
+  background: #282b32;
+  color: var(--saber-text);
+}
+
+html[data-ui-theme="saber"] .app-window-chrome__button--close:hover {
+  background: var(--theme-danger-bg-hover);
+  color: var(--theme-danger-text);
+}
+
+html[data-ui-theme="saber"] :is(.modal, .app-dialog, .terminal-context-menu) {
+  border-color: rgba(220, 191, 120, 0.4);
+  background: #0c1830;
+  box-shadow: inset 0 1px 0 rgba(244, 221, 161, 0.08), 0 24px 60px rgba(2, 6, 18, 0.6);
+}
+
+html[data-ui-theme="saber"] .modal-backdrop {
+  background: rgba(3, 8, 22, 0.78);
+}
+
+html[data-ui-theme="saber"] :is(.cockpit-shell, .modal) :is(input, select, textarea) {
+  border-color: rgba(220, 191, 120, 0.32);
+  background-color: #0b1730;
+  color: var(--saber-text);
+}
+
+html[data-ui-theme="saber"] :is(button, input, select, textarea):focus-visible {
+  outline: 2px solid var(--saber-gold);
+  outline-offset: 2px;
+}
+
+/* The picker gets a real artwork preview even when another skin is active. */
+.settings-shell-theme-preset__swatch[data-shell-theme="saber"] {
+  height: 42px;
+  border-color: rgba(220, 191, 120, 0.65);
+  background:
+    linear-gradient(90deg, #102447, rgba(16, 36, 71, 0.1)),
+    url("../assets/saber/saber-idle.png") right top / auto 300px no-repeat;
+  box-shadow: inset 0 1px 0 rgba(244, 221, 161, 0.15);
+}
+
+/* The responsive chassis fills the window width. One height-based unit sizes
+ * the unwarped actor/brand, with the elbow anchored to the chassis upright.
+ * Live terminal cells are never scaled using a transform. */
+html[data-ui-theme="saber"] .cockpit-scene {
+  display: block;
+  position: absolute;
+  left: var(--saber-scene-left);
+  top: var(--saber-scene-top);
+  width: var(--saber-scene-width);
+  height: var(--saber-scene-height);
+  isolation: isolate;
+}
+
+.saber-workbench-frame {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-drag: none;
+}
+.saber-workbench-brand {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 0;
+  width: calc(1606 * var(--saber-unit));
+  height: 100%;
+  max-width: none;
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-drag: none;
+}
+.saber-workbench-elbow-rest {
+  position: absolute;
+  /* Match the original upright horizontally. The extracted actor's elbow sits
+   * about four source pixels above the reference, so lift the ledge with it. */
+  left: calc(var(--saber-upright-x) - 1226 * var(--saber-unit));
+  top: calc(-4 * var(--saber-unit));
+  z-index: 0;
+  width: calc(1606 * var(--saber-unit));
+  height: calc(979 * var(--saber-unit));
+  max-width: none;
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-drag: none;
+}
+
+html[data-ui-theme="saber"] .cockpit-stage {
+  position: absolute;
+  left: 2.18%;
+  top: 9.09%;
+  width: 72.60%;
+  height: 79.88%;
+  grid-template-columns: 21.2% minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr) minmax(36px, 7.3%) auto 9.3%;
+  gap: 1.3% .85%;
+}
+
+html[data-ui-theme="saber"] .cockpit-rail--left {
+  grid-area: 1 / 1 / 4 / 2;
+  align-self: start;
+  height: 59.4%;
+  padding: 0;
+}
+
+html[data-ui-theme="saber"] .cockpit-rail--right {
+  grid-area: 1 / 1 / 4 / 2;
+  align-self: end;
+  grid-template-rows: minmax(0, 1fr);
+  height: 39.2%;
+  padding: 0;
+}
+
+html[data-ui-theme="saber"] .cockpit-rail--right > .cockpit-module { display: none; }
+html[data-ui-theme="saber"] .cockpit-rail--right > [data-testid="cockpit-sessions"] { display: flex; }
+
+html[data-ui-theme="saber"] .cockpit-shell:is([data-active-panel="monitor"], [data-active-panel="history"], [data-active-panel="retry"], [data-active-panel="operations"]) .cockpit-rail--left {
+  visibility: hidden;
+}
+html[data-ui-theme="saber"] .cockpit-shell:is([data-active-panel="monitor"], [data-active-panel="history"], [data-active-panel="retry"], [data-active-panel="operations"]) .cockpit-rail--right {
+  height: 100%;
+}
+html[data-ui-theme="saber"] .cockpit-shell:is([data-active-panel="monitor"], [data-active-panel="history"], [data-active-panel="retry"], [data-active-panel="operations"]) .cockpit-rail--right > .cockpit-module {
+  display: none;
+}
+html[data-ui-theme="saber"] .cockpit-shell[data-active-panel="monitor"] .cockpit-rail--right > [data-testid="cockpit-health"],
+html[data-ui-theme="saber"] .cockpit-shell:is([data-active-panel="history"], [data-active-panel="retry"], [data-active-panel="operations"]) .cockpit-rail--right > [data-testid="cockpit-history"] {
+  display: flex;
+}
+
+html[data-ui-theme="saber"] .cockpit-center {
+  display: contents;
+}
+html[data-ui-theme="saber"] .cockpit-terminal {
+  grid-area: 1 / 2;
+  /* The selected cutout's cape is slightly wider than the original concept.
+   * This seam protects the last terminal columns without clipping the cape. */
+  margin-right: calc(36 * var(--saber-unit));
+}
+html[data-ui-theme="saber"] .saber-health-strip {
+  grid-area: 2 / 2;
+  height: 100%;
+  padding-right: calc(80 * var(--saber-unit));
+}
+html[data-ui-theme="saber"] .cockpit-transfer {
+  grid-area: 3 / 2;
+  min-height: 44px;
+  padding-right: calc(140 * var(--saber-unit));
+}
+html[data-ui-theme="saber"] .cockpit-transfer-strip {
+  display: flex;
+  flex: 0 0 auto;
+  flex-wrap: wrap;
+  height: auto;
+  min-height: 44px;
+  gap: 6px 12px;
+  padding: 6px 8px;
+}
+html[data-ui-theme="saber"] .cockpit-transfer-strip__main {
+  flex: 1 1 200px;
+  height: auto;
+  min-height: 32px;
+  min-width: 150px;
+  grid-template-columns: 22px minmax(0, 1fr);
+  gap: 3px 8px;
+}
+html[data-ui-theme="saber"] .cockpit-transfer-strip__main > svg { grid-column: 1; grid-row: 1 / 3; }
+html[data-ui-theme="saber"] .cockpit-transfer-strip__file { grid-column: 2; }
+html[data-ui-theme="saber"] .cockpit-transfer-strip__progress { grid-column: 2; background: transparent; }
+html[data-ui-theme="saber"] .cockpit-transfer-strip__progress > i { background: #20324d; }
+html[data-ui-theme="saber"] .cockpit-transfer-strip__progress > i::after { background: linear-gradient(90deg, #ad8746, var(--saber-gold-bright)); }
+html[data-ui-theme="saber"] .cockpit-transfer-strip__count {
+  display: flex;
+  flex: 0 0 auto;
+  flex-direction: column;
+  align-items: flex-start;
+  min-width: 124px;
+  gap: 3px;
+  padding-left: 10px;
+  border-left-color: rgba(220, 191, 120, .22);
+}
+html[data-ui-theme="saber"] .cockpit-transfer-strip__count > small {
+  color: var(--saber-gold);
+  font: 600 9px/1.2 var(--theme-font-ui);
+  white-space: nowrap;
+}
+html[data-ui-theme="saber"] .cockpit-transfer-strip__count .cockpit-transfer-strip__compact-counts {
+  display: flex;
+  gap: 10px;
+  white-space: nowrap;
+}
+html[data-ui-theme="saber"] .cockpit-transfer-strip__compact-counts > span {
+  color: var(--text-soft);
+  font: 10px/1.3 var(--theme-font-ui);
+}
+html[data-ui-theme="saber"] .cockpit-transfer-strip__compact-counts b {
+  color: var(--saber-text);
+  font-variant-numeric: tabular-nums;
+}
+html[data-ui-theme="saber"] .cockpit-transfer-strip__retry { flex: 0 0 auto; margin-left: auto; }
+html[data-ui-theme="saber"] .cockpit-shell[data-active-panel="transfers"] .cockpit-transfer {
+  max-height: min(320px, 32vh);
+  overflow: auto;
+}
+
+html[data-ui-theme="saber"] .cockpit-top-hud {
+  top: 2.45%;
+  left: 37%;
+  right: 37%;
+  height: 4.3%;
+  min-height: 26px;
+}
+html[data-ui-theme="saber"] .cockpit-top-hud__panel {
+  width: min(550px, 100%);
+  height: 100%;
+  min-height: 0;
+}
+html[data-ui-theme="saber"] :is(.cockpit-top-hud__reconnect, .cockpit-top-hud__danger) {
+  height: 100%;
+  padding: 4px 9px;
+  gap: 6px;
+}
+html[data-ui-theme="saber"] .cockpit-top-hud__copy strong { font-size: 9px; }
+html[data-ui-theme="saber"] .cockpit-top-hud__copy small,
+html[data-ui-theme="saber"] .cockpit-top-hud__delay,
+html[data-ui-theme="saber"] .cockpit-top-hud__divider { display: none; }
+html[data-ui-theme="saber"] .cockpit-bottom-dock {
+  grid-area: 4 / 1 / 5 / 3;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  padding-right: 11%;
+}
+html[data-ui-theme="saber"] .cockpit-bottom-dock__item svg { width: 22px; height: 22px; }
+html[data-ui-theme="saber"] .cockpit-bottom-dock__item span { font-size: 11px; }
+/* Window buttons and drag region use the SAME fitted scene as the artwork.
+ * The header HUD is outside the drag region and remains clickable. */
+html[data-ui-theme="saber"] .app-window-drag-strip {
+  left: calc(var(--saber-scene-left) + var(--saber-scene-width) * .06);
+  top: calc(var(--saber-scene-top) + var(--saber-scene-height) * .018);
+  width: calc(var(--saber-scene-width) * .30);
+  height: calc(var(--saber-scene-height) * .055);
+  right: auto;
+}
+html[data-ui-theme="saber"] .app-window-chrome {
+  left: calc(var(--saber-scene-left) + var(--saber-scene-width) * .65);
+  top: calc(var(--saber-scene-top) + var(--saber-scene-height) * .0245);
+  right: auto;
+  width: calc(var(--saber-scene-width) * .10);
+  height: calc(var(--saber-scene-height) * .043);
+}
+html[data-ui-theme="saber"] .app-window-chrome__panel {
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+html[data-ui-theme="saber"] :is(.app-window-chrome__drag, .app-window-chrome__divider) { display: none; }
+html[data-ui-theme="saber"] .app-window-chrome__button { flex: 1; width: auto; height: 100%; }
+
+.saber-health-strip {
+  display: grid;
+  grid-template-columns: auto repeat(3, minmax(0, 1fr)) minmax(110px, 1.3fr);
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  width: 100%;
+  padding: 9px 12px;
+  border: 1px solid rgba(220, 191, 120, 0.34);
+  border-radius: 7px;
+  background: var(--saber-panel);
+  color: var(--saber-text);
+  text-align: left;
+  cursor: pointer;
+}
+.saber-health-strip:hover:not(:disabled) { border-color: var(--saber-gold); }
+.saber-health-strip:disabled { cursor: default; opacity: 0.7; }
+.saber-health-strip__label { display: flex; align-items: center; gap: 7px; font-size: 9px; }
+.saber-health-strip__label svg { flex: 0 0 auto; color: var(--saber-gold); }
+.saber-health-strip__metric { display: grid; gap: 5px; min-width: 0; }
+.saber-health-strip__metric > span:first-child { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 3px; font: 10px/1.2 var(--theme-font-ui); }
+.saber-health-strip__metric strong { font-weight: 500; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.saber-health-strip__track { display: block; height: 4px; overflow: hidden; border-radius: 2px; background: #243652; }
+.saber-health-strip__track i { display: block; width: var(--saber-health-pct); height: 100%; background: var(--health-accent); }
+.saber-health-strip__metric.is-alert { color: #efba8d; }
+.saber-health-strip__metric.is-alert .saber-health-strip__track i { background: #e8a077; }
+
+.saber-companion {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.saber-companion__art {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  isolation: isolate;
+}
+/* Compact soft backlight remains visible, including static/fallback mode.
+ * It lives mainly outside the chassis; the figure itself stays unscaled. */
+.saber-companion__aura {
+  position: absolute;
+  z-index: 0;
+  right: var(--saber-actor-right);
+  bottom: calc(18 * var(--saber-unit));
+  width: calc(430 * var(--saber-unit));
+  height: calc(940 * var(--saber-unit));
+  pointer-events: none;
+  background:
+    radial-gradient(ellipse 25% 19% at 48% 16%, rgba(255, 255, 255, .38), rgba(255, 255, 255, .15) 45%, transparent 100%),
+    radial-gradient(ellipse 35% 30% at 50% 47%, rgba(255, 255, 255, .30), rgba(255, 255, 255, .12) 55%, transparent 100%),
+    radial-gradient(ellipse 36% 24% at 44% 79%, rgba(255, 255, 255, .27), rgba(255, 255, 255, .09) 55%, transparent 100%);
+  opacity: .50;
+  animation: saber-aura-breathe 6s ease-in-out infinite;
+  animation-play-state: paused;
+}
+.saber-companion[data-motion-state="playing"] .saber-companion__aura {
+  animation-play-state: running;
+}
+@keyframes saber-aura-breathe {
+  0%, 100% { opacity: .50; }
+  50% { opacity: .62; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .saber-companion__aura { animation: none; }
+}
+.saber-companion__image,
+.saber-companion__canvas {
+  position: absolute;
+  z-index: 1;
+  bottom: 0;
+  right: var(--saber-actor-right);
+  height: 100%;
+  width: auto;
+  max-width: none;
+  user-select: none;
+  -webkit-user-drag: none;
+  /* Trace the actual moving silhouette, rather than tinting the face/armor. */
+  filter: drop-shadow(0 0 calc(5 * var(--saber-unit)) rgba(255, 255, 255, .38))
+    drop-shadow(0 0 calc(14 * var(--saber-unit)) rgba(255, 255, 255, .22));
+}
+/* Match the canvas crop in static/fallback mode without clipping visible cloth. */
+.saber-companion__image { width: calc(1606 * var(--saber-unit)); clip-path: inset(0 0 0 61.2702366127%); }
+.saber-companion__canvas { width: calc(622 * var(--saber-unit)); }
+.saber-companion__canvas[hidden] { display: none; }
+.saber-companion__controls {
+  position: fixed;
+  z-index: 7;
+  bottom: 0;
+  left: 0;
+  width: 100vw;
+  height: var(--saber-footer-height);
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 0 14px;
+  border-top: 1px solid rgba(220, 191, 120, .2);
+  background: #081328;
+}
+.saber-companion__status { display: flex; align-items: center; flex: 1; min-width: 0; gap: 18px; overflow: hidden; color: var(--text-muted); font: 11px/1.2 var(--theme-font-ui); }
+.saber-companion__status > span { flex: 0 0 auto; white-space: nowrap; }
+.saber-companion__status b { color: var(--saber-text); font-weight: 500; font-variant-numeric: tabular-nums; }
+.saber-companion__status .saber-status__session { display: flex; align-items: center; gap: 10px; min-width: 0; flex: 0 1 auto; }
+.saber-status__session strong { overflow: hidden; text-overflow: ellipsis; max-width: 260px; font-weight: 500; color: var(--saber-text); }
+.saber-status__connection { color: var(--text-muted); }
+.saber-status__connection.is-connected { color: var(--cockpit-green); }
+.saber-companion__status .saber-status__failed { color: #efba8d; }
+.saber-companion__name { color: var(--saber-gold); font: 400 12px/1.2 Georgia, serif; letter-spacing: 0.2em; }
+.saber-companion__motion {
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 28px;
+  padding: 4px 8px;
+  border: 1px solid rgba(220, 191, 120, 0.45);
+  border-radius: 5px;
+  background: #132542;
+  color: var(--saber-gold);
+  font: 11px/1.2 var(--theme-font-ui);
+  cursor: pointer;
+}
+.saber-companion__motion:hover:not(:disabled) { background: #282b32; }
+.saber-companion__motion:disabled { opacity: 0.6; cursor: default; }
+
+.saber-music-player { pointer-events: auto; flex: 0 0 auto; display: flex; align-items: center; gap: 7px; height: 28px; color: var(--saber-gold); }
+.saber-music-player__play,
+.saber-music-player__mute { display: inline-flex; align-items: center; justify-content: center; gap: 5px; height: 28px; padding: 4px 8px; border: 1px solid var(--saber-gold-line-strong); border-radius: 5px; background: #132542; color: var(--saber-gold); font: 11px/1.2 var(--theme-font-ui); cursor: pointer; }
+.saber-music-player__play { min-width: 66px; }
+.saber-music-player__mute { width: 26px; padding: 3px; border-color: transparent; background: transparent; }
+.saber-music-player :is(button:hover, button[aria-pressed="true"]) { background: var(--saber-gold-tint); color: var(--saber-gold-bright); }
+.saber-music-player[data-playback="error"] .saber-music-player__play { color: var(--ui-status-danger); border-color: var(--theme-danger-border); }
+.saber-music-player__volume { width: 76px; min-width: 0; height: 22px; padding: 0; margin: 0; accent-color: var(--saber-gold); cursor: pointer; }
+html[data-ui-theme="saber"] .saber-music-player .saber-music-player__volume { appearance: none; background: transparent; border: 0; }
+.saber-music-player__volume::-webkit-slider-runnable-track { height: 4px; border-radius: 4px; background: linear-gradient(90deg, var(--saber-gold) var(--saber-music-volume), #26334a var(--saber-music-volume)); }
+.saber-music-player__volume::-webkit-slider-thumb { appearance: none; width: 12px; height: 12px; margin-top: -4px; border: 1px solid var(--saber-gold); border-radius: 50%; background: var(--saber-gold-bright); }
+.saber-music-player__volume::-moz-range-track { height: 4px; border-radius: 4px; background: linear-gradient(90deg, var(--saber-gold) var(--saber-music-volume), #26334a var(--saber-music-volume)); }
+.saber-music-player__volume::-moz-range-thumb { width: 10px; height: 10px; border: 1px solid var(--saber-gold); border-radius: 50%; background: var(--saber-gold-bright); }
+.saber-music-player__level { width: 30px; color: var(--text-soft); text-align: right; font: 10px/1 var(--theme-font-ui); font-variant-numeric: tabular-nums; }
+
+@media (max-width: 1320px) {
+  .saber-companion__controls { gap: 10px; }
+  .saber-companion__status { gap: 10px; }
+  .saber-status__session strong { max-width: 160px; }
+  .saber-music-player__volume { width: 64px; }
+  .saber-health-strip { gap: 8px; grid-template-columns: 18px repeat(3, minmax(0, 1fr)) minmax(100px, 1.3fr); }
+  .saber-health-strip__label > span { display: none; }
+}
+@media (max-height: 720px) {
+  html[data-ui-theme="saber"] .cockpit-bottom-dock__item span { font-size: 9px; }
+  .saber-health-strip { padding-block: 6px; }
+}

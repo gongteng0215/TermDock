@@ -40,6 +40,8 @@ const FIRST_RUN_ONBOARDING_DISMISSED_STORAGE_KEY = "termdock.first-run-onboardin
 const UI_ACCENT_STORAGE_KEY = "termdock.ui-accent.v1";
 const UI_DENSITY_STORAGE_KEY = "termdock.ui-density.v1";
 const UI_THEME_STORAGE_KEY = "termdock.ui-theme.v1";
+const SABER_IDLE_MOTION_STORAGE_KEY = "termdock.saber-idle-motion.v1";
+const SABER_MUSIC_VOLUME_STORAGE_KEY = "termdock.saber-music-volume.v1";
 
 export const DEFAULT_SFTP_EXPLORER_BROWSE_PREFERENCES: SftpExplorerBrowsePreferences = {
   query: "",
@@ -191,4 +193,23 @@ export function readUiThemeId(): UiThemeId {
 
 export function writeUiThemeId(value: UiThemeId): void {
   writeStorageItem(UI_THEME_STORAGE_KEY, value);
+}
+
+export function readSaberIdleMotionEnabled(): boolean {
+  return readStorageItem(SABER_IDLE_MOTION_STORAGE_KEY) !== "false";
+}
+
+export function writeSaberIdleMotionEnabled(value: boolean): void {
+  writeStorageItem(SABER_IDLE_MOTION_STORAGE_KEY, value ? "true" : "false");
+}
+
+export function readSaberMusicVolume(): number {
+  const rawValue = readStorageItem(SABER_MUSIC_VOLUME_STORAGE_KEY);
+  if (rawValue === null || rawValue.trim() === "") return .25;
+  const value = Number(rawValue);
+  return Number.isFinite(value) ? Math.max(0, Math.min(1, value)) : .25;
+}
+
+export function writeSaberMusicVolume(value: number): void {
+  writeStorageItem(SABER_MUSIC_VOLUME_STORAGE_KEY, String(Number.isFinite(value) ? Math.max(0, Math.min(1, value)) : .25));
 }

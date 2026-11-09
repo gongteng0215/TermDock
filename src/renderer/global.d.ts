@@ -111,6 +111,7 @@ interface TermDockApi {
     readClipboardText: () => Promise<string>;
     writeClipboardText: (value: string) => Promise<void>;
     minimizeWindow: () => Promise<void>;
+    setThemeIcon: (themeId: import("../shared/ui-theme-icon").UiThemeIconId) => Promise<void>;
     toggleMaximizeWindow: () => Promise<boolean>;
     closeWindow: () => Promise<void>;
     startWindowDrag: (payload: { screenX: number; screenY: number }) => void;

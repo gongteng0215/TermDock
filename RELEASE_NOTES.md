@@ -2,6 +2,24 @@
 
 [中文](RELEASE_NOTES.zh-CN.md)
 
+## v0.1.54 (2026-11-09)
+
+### Highlights
+
+- Added the Saber Royal Watch skin with full-body artwork, a shared window frame, compact terminal layout, gold controls and translucent file/session/terminal panels.
+- Added 13 scenery wallpapers with a default 30-minute rotation. The bottom-right Appearance popup supports fixed scenes, manual selection, sequential/random rotation, timing, crossfade, brightness, blur and panel transparency.
+- Added a 17-track local music playlist with original Japanese song names, track selection, previous/next, volume/mute, Repeat all, Repeat one and Shuffle. Playback starts paused and remembers the selected track, mode and volume.
+- Added pausable cloth/hair motion, blinking and sword glow. Final rigid masks keep the collar, chest and leg armor outside cloth displacement; reduced motion and unavailable rendering use static artwork.
+- Saber appearance, music and animation controls use English throughout. Health metrics retain their distinct status colors, and scrollbars follow the skin palette.
+- Window/taskbar icons follow skin changes, including restoration when leaving Saber. Windows launcher updates target this installation and preserve existing shortcut details and rollback copies.
+- Refined SFTP heading spacing, horizontal scrolling, transfer counters and modal layering in the Saber layout.
+
+### Release notes
+
+- Local production builds and package-content/hash checks completed. Automated runtime, UI and installer smoke tests were deliberately skipped; visual and playback acceptance is based on the user's manual review.
+- Music and scenery are bundled locally; no external streaming or model download is required.
+- Windows installer/ZIP and macOS Intel/Apple Silicon DMG/ZIP packages are provided. Platform signing/notarization depends on the credentials available to the release workflow.
+
 ## v0.1.53 (2026-11-06)
 
 ### Highlights

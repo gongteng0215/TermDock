@@ -12,6 +12,7 @@ import JSZip from "jszip";
 
 import { checkForUpdatesManually, getAutoUpdateStatus } from "../auto-update.js";
 import { appLogger } from "../logging/app-logger.js";
+import { applyThemeIcon } from "../theme-icon.js";
 import type {
   RemoteOpenFileAutoSyncEvent,
   RemoteOpenFileAutoSyncOptions,
@@ -238,6 +239,18 @@ export function registerSystemHandlers(terminalService: TerminalService): void {
   ipcMain.handle("system:minimizeWindow", async (event) => {
     const targetWindow = BrowserWindow.fromWebContents(event.sender);
     targetWindow?.minimize();
+  });
+
+  ipcMain.handle("system:setThemeIcon", (event, themeId: unknown) => {
+    const targetWindow = BrowserWindow.fromWebContents(event.sender);
+    if (targetWindow && event.senderFrame === event.sender.mainFrame) {
+      try {
+        applyThemeIcon(targetWindow, themeId);
+      } catch (error) {
+        appLogger.log("warn", "main:theme-icon", "Could not update the skin's taskbar/window icon.", error);
+        throw error;
+      }
+    }
   });
 
   ipcMain.handle("system:toggleMaximizeWindow", async (event) => {

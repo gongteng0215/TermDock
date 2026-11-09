@@ -1,0 +1,168 @@
+/* One shared scenic layer behind the live controls, chassis and companion. */
+html[data-ui-theme="saber"] .cockpit-shell::before { background: none; }
+html[data-ui-theme="saber"] .cockpit-scene { z-index: 1; }
+
+.saber-wallpaper {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  pointer-events: none;
+  user-select: none;
+  background: #050b1c;
+}
+.saber-wallpaper__image {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center;
+  filter: brightness(var(--saber-wallpaper-brightness, 1)) blur(var(--saber-wallpaper-blur, 0px));
+  -webkit-user-drag: none;
+}
+.saber-wallpaper__image.is-entering { animation: saber-wallpaper-enter var(--saber-wallpaper-fade-duration, 2s) ease-in-out both; }
+@keyframes saber-wallpaper-enter { from { opacity: 0; } to { opacity: 1; } }
+
+/* Tint only the panel backgrounds. Text, icons, ANSI colors, selection and
+ * resource bars keep their full opacity. Avoid stacking several opaque shells. */
+html[data-ui-theme="saber"] :is(.cockpit-module, .cockpit-transfer) {
+  background-color: rgba(7, 18, 38, var(--saber-sidebar-opacity, .44)) !important;
+  background-image: none !important;
+  backdrop-filter: blur(var(--saber-glass-blur, 1.5px)) !important;
+  -webkit-backdrop-filter: blur(var(--saber-glass-blur, 1.5px)) !important;
+}
+html[data-ui-theme="saber"] .cockpit-terminal {
+  background-color: rgba(4, 12, 27, var(--saber-terminal-opacity, .56)) !important;
+  background-image: none !important;
+  backdrop-filter: blur(var(--saber-glass-blur, 1.5px)) !important;
+  -webkit-backdrop-filter: blur(var(--saber-glass-blur, 1.5px)) !important;
+}
+html[data-ui-theme="saber"] .cockpit-module__body > :is(.panel__section, section),
+html[data-ui-theme="saber"] .cockpit-module :is(.panel, .panel__section, .workbench-section),
+html[data-ui-theme="saber"] .cockpit-transfer :is(.transfer-dock, .transfer-dock__panel),
+html[data-ui-theme="saber"] .cockpit-terminal :is(.panel--center, .terminal-workspace),
+html[data-ui-theme="saber"] .cockpit-terminal > .terminal-stage,
+html[data-ui-theme="saber"] .cockpit-terminal .terminal-stage:not(.is-editor-focus),
+html[data-ui-theme="saber"] .terminal-empty {
+  background-color: transparent !important;
+  background-image: none !important;
+}
+html[data-ui-theme="saber"] .cockpit-module :is(.workbench-list-shell, .sftp-drop-zone, .sftp-drop-zone__body, .session-explorer__list-shell) {
+  background-color: rgba(5, 14, 31, calc(var(--saber-sidebar-opacity, .44) * .272727));
+  background-image: none;
+}
+html[data-ui-theme="saber"] .cockpit-module .sftp-drop-zone.is-active {
+  background-color: rgba(220, 191, 120, .12);
+}
+html[data-ui-theme="saber"] .cockpit-terminal > .terminal-tabs {
+  background: rgba(11, 27, 52, .62) !important;
+}
+html[data-ui-theme="saber"] :is(.saber-health-strip, .cockpit-bottom-dock) {
+  background: rgba(8, 21, 43, .66);
+}
+html[data-ui-theme="saber"] .terminal-empty :is(.terminal-empty__title, .terminal-empty__hint) {
+  text-shadow: 0 1px 3px #020611;
+}
+/* Editor focus uses its own opaque palette; only the normal shell shows scenery. */
+html[data-ui-theme="saber"] .terminal-pane:not(.is-editor-focus) .xterm-viewport {
+  background-color: transparent !important;
+}
+
+.saber-appearance-controls { flex: 0 0 auto; pointer-events: auto; }
+.saber-appearance-controls__toggle,
+.saber-settings button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 28px;
+  padding: 4px 9px;
+  border: 1px solid var(--saber-gold-line-strong);
+  border-radius: 5px;
+  color: var(--saber-gold);
+  background: #132542;
+  font: 12px/1.3 var(--theme-font-ui);
+  cursor: pointer;
+}
+.saber-appearance-controls__toggle:hover,
+.saber-settings button:hover { background: #27302f; }
+.saber-appearance-controls__toggle[aria-expanded="true"] { border-color: var(--saber-gold); color: var(--saber-gold-bright); }
+.saber-settings {
+  position: fixed;
+  right: 12px;
+  bottom: calc(var(--saber-footer-height, 34px) + 8px);
+  z-index: 24;
+  display: flex;
+  flex-direction: column;
+  width: min(370px, calc(100vw - 24px));
+  max-height: min(680px, calc(100vh - var(--saber-footer-height, 34px) - 24px));
+  overflow: hidden;
+  pointer-events: auto;
+  border: 1px solid var(--saber-gold-line-strong);
+  border-radius: 9px;
+  background: #0b1730;
+  color: var(--saber-text);
+  box-shadow: 0 12px 36px rgba(0, 0, 0, .45);
+  font: 12px/1.4 var(--theme-font-ui);
+}
+.saber-settings[hidden] { display: none !important; }
+.saber-settings__header,
+.saber-settings__footer { display: flex; align-items: center; justify-content: space-between; flex: 0 0 auto; gap: 10px; padding: 11px 13px; }
+.saber-settings__header { border-bottom: 1px solid var(--saber-gold-line); }
+.saber-settings__header > div { display: grid; gap: 3px; }
+.saber-settings__header strong { color: var(--saber-gold-bright); font-size: 14px; }
+.saber-settings__header small { color: var(--saber-gold-muted); font-size: 11px; }
+.saber-settings__header button { border-color: transparent; background: transparent; padding: 4px; }
+.saber-settings__body { min-height: 0; overflow: auto; padding: 12px 13px; }
+.saber-settings fieldset { display: grid; gap: 10px; min-width: 0; margin: 0; padding: 8px 0 14px; border: 0; }
+.saber-settings fieldset + fieldset { border-top: 1px solid var(--saber-gold-line); padding-top: 12px; }
+.saber-settings legend { padding: 0 0 3px; color: var(--saber-gold-bright); font-size: 12px; font-weight: 600; }
+.saber-settings__field { display: grid; gap: 5px; min-width: 0; }
+.saber-settings :is(select, input[type="number"]) { width: 100%; min-width: 0; min-height: 29px; padding: 4px 6px; border: 1px solid var(--saber-gold-line); border-radius: 4px; color: var(--saber-text); background: #101f38; font: inherit; }
+.saber-settings option { color: var(--saber-text); background: #101f38; }
+.saber-settings :is(input, select):disabled { opacity: .5; cursor: not-allowed; }
+.saber-settings__switch-row { display: flex; align-items: center; gap: 6px; }
+.saber-settings__switch-row > span { margin-left: auto; color: var(--saber-gold-muted); font-size: 11px; }
+.saber-settings__checkbox { display: flex; align-items: center; gap: 7px; cursor: pointer; }
+.saber-settings__checkbox input { width: 15px; height: 15px; margin: 0; accent-color: var(--saber-gold); }
+.saber-settings__columns { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); gap: 10px; }
+.saber-settings__slider { display: grid; gap: 3px; }
+.saber-settings__slider > div { display: flex; align-items: baseline; justify-content: space-between; gap: 7px; }
+.saber-settings__slider output { flex: 0 0 auto; color: var(--saber-gold-bright); font-variant-numeric: tabular-nums; }
+.saber-settings__slider input { width: 100%; min-width: 0; height: 20px; margin: 0; accent-color: var(--saber-gold); cursor: pointer; }
+.saber-settings__hint { margin: -3px 0 0; color: var(--saber-gold-muted); font-size: 11px; }
+.saber-settings__status { margin: 0; color: var(--saber-gold-muted); font-size: 11px; }
+.saber-settings__status.is-error { color: var(--ui-status-danger); }
+.saber-settings__companion { display: flex; flex-wrap: wrap; gap: 9px; }
+.saber-settings .saber-music-player { display: grid; flex: 1 1 100%; width: 100%; min-width: 0; height: auto; gap: 8px; }
+.saber-music-player__track { display: grid; gap: 5px; min-width: 0; }
+.saber-music-player__track > span { display: flex; justify-content: space-between; gap: 8px; }
+.saber-music-player__count { color: var(--saber-gold-muted); font-variant-numeric: tabular-nums; }
+.saber-music-player__transport { display: flex; align-items: center; gap: 5px; min-width: 0; }
+.saber-settings .saber-music-player__skip { flex: 0 0 28px; width: 28px; padding: 4px; }
+.saber-settings .saber-music-player__play { flex: 0 0 auto; padding: 4px 7px; }
+.saber-settings .saber-music-player__mute { flex: 0 0 26px; padding: 3px; }
+html[data-ui-theme="saber"] .saber-settings .saber-music-player__volume { flex: 1 1 60px; width: 60px; min-width: 24px; }
+.saber-settings .saber-music-player__level { flex: 0 0 30px; }
+.saber-music-player__mode { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 10px; }
+.saber-music-player__error { margin: 0; font-size: 11px; color: var(--ui-status-danger); }
+.saber-settings__footer { border-top: 1px solid var(--saber-gold-line); }
+.saber-settings :is(button, input, select):focus-visible,
+.saber-appearance-controls__toggle:focus-visible { outline: 1px solid var(--saber-gold); outline-offset: 2px; }
+
+html[data-ui-theme="saber"] .saber-companion__controls { gap: 12px; background: rgba(5, 15, 32, .88); }
+html[data-ui-theme="saber"] .saber-companion__status { flex: 1 1 200px; }
+@media (max-width: 1320px) {
+  html[data-ui-theme="saber"] .saber-companion__controls { gap: 7px; padding-inline: 8px; }
+  html[data-ui-theme="saber"] .saber-companion__status { gap: 8px; }
+  html[data-ui-theme="saber"] .saber-companion__name { display: none; }
+}
+@media (max-width: 1050px) {
+  html[data-ui-theme="saber"] .saber-companion__status > span:not(.saber-status__session) { display: none; }
+  html[data-ui-theme="saber"] .saber-music-player { gap: 4px; }
+  html[data-ui-theme="saber"] .saber-music-player__volume { width: 44px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .saber-wallpaper__image.is-entering { animation-duration: .001s; }
+}

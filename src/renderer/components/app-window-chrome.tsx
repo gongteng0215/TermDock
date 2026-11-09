@@ -2,6 +2,7 @@ import { useSyncExternalStore } from "react";
 import { GripHorizontal, Minus, Square, X } from "lucide-react";
 
 import { beginWindowDrag } from "../window-drag";
+import { isCockpitUiThemeId, isUiThemeId } from "../ui-theme";
 
 function isWindowsPlatform(): boolean {
   return typeof navigator !== "undefined" && /win/i.test(navigator.platform);
@@ -44,7 +45,7 @@ export function AppWindowChrome() {
     return null;
   }
 
-  const isCockpit = uiThemeId === "tech" || uiThemeId === "industrial";
+  const isCockpit = isUiThemeId(uiThemeId) && isCockpitUiThemeId(uiThemeId);
 
   return (
     <>

@@ -14691,9 +14691,10 @@ export function App() {
       appLanguageRef.current === "zh-CN" ? "zh" : "en"
     );
     setUiThemeIdState(nextTheme.id);
-    // Cockpit themes default to cyan; user can still change accent freely afterward.
+    // Saber starts in royal blue; other cockpit themes start in cyan.
+    // Accent remains independently selectable afterward.
     if (isCockpitUiThemeId(nextTheme.id)) {
-      setUiAccentIdState(TECH_DEFAULT_UI_ACCENT_ID);
+      setUiAccentIdState(nextTheme.id === "saber" ? "ocean" : TECH_DEFAULT_UI_ACCENT_ID);
     }
     pushAppHintMessage(
       appLanguageRef.current === "zh-CN"
@@ -19742,7 +19743,7 @@ export function App() {
         connectionPreferences,
         dangerousCommandGuardPreferences,
         emptyStateAction:
-          uiThemeId === "industrial"
+          uiThemeId === "industrial" || uiThemeId === "saber"
             ? {
                 hint:
                   sessions.length === 0

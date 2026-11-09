@@ -22,6 +22,9 @@ import "./styles/workbench-shell.css";
 import "./styles/cockpit-shell.css";
 import "./styles/terminal.css";
 import "./styles/cockpit-industrial.css";
+import "./styles/cockpit-saber.css";
+import "./styles/cockpit-saber-gold.css";
+import "./styles/saber-wallpaper.css";
 
 applyUiThemeToDocument(readUiThemeId());
 applyUiAccentToDocument(readUiAccentId());

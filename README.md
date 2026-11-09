@@ -172,7 +172,7 @@ docs/assets    README screenshots and product assets
 
 ## Status
 
-- The v0.1.53 release adds terminal-tab task status and sidebar GPU/VRAM readings. It uses compiler, production-build, and artifact checks; automated runtime, UI, and installer smoke tests were skipped.
+- The v0.1.54 release adds the Saber skin, 13 configurable scenery wallpapers and a 17-track local music playlist with English controls and original Japanese titles. It uses production-build and artifact checks; automated runtime, UI and installer smoke tests were skipped.
 - Historical validation results are recorded in [Release Notes](RELEASE_NOTES.md).
 - Current packaging targets: macOS (`arm64`, `x64`) and Windows (`nsis`, `zip`).
 

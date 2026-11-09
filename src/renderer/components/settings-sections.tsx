@@ -624,27 +624,45 @@ export function WorkspaceSettingsSection({
       <div className="settings-safety-preset-section">
         <div className="settings-safety-preset-header">
           <h4 className="settings-group__title">{labels.accentTitle}</h4>
-          <p className="hint">{labels.accentDescription}</p>
+          <p className="hint">
+            {selectedShellThemeId === "saber"
+              ? (selectedLanguage === "zh-CN"
+                ? "Saber 皮肤使用统一的皇家金色。"
+                : "The Saber skin uses a unified royal gold palette.")
+              : labels.accentDescription}
+          </p>
         </div>
-        <div className="settings-accent-grid">
-          {accentOptions.map((option) => (
-            <button
-              className={
-                option.id === selectedAccentId
-                  ? "settings-accent-preset is-active"
-                  : "settings-accent-preset"
-              }
-              key={option.id}
-              onClick={() => onAccentSelect(option.id)}
-              type="button"
-            >
-              <span className="settings-accent-preset__swatch" data-accent={option.id} />
-              <span className="settings-accent-preset__title">{option.label}</span>
-              <span className="hint settings-safety-preset__meta">{option.description}</span>
-            </button>
-          ))}
-        </div>
-        <p className="hint">{labels.currentAccent(selectedAccentLabel)}</p>
+        {selectedShellThemeId === "saber" ? (
+          <div className="settings-saber-palette">
+            <span className="settings-saber-palette__swatch" aria-hidden="true" />
+            <strong>{selectedLanguage === "zh-CN" ? "Saber 金色" : "Saber Gold"}</strong>
+            <p className="hint">{selectedLanguage === "zh-CN"
+              ? "切换到其他皮肤后，仍使用你之前选择的强调色。"
+              : "Your saved accent is used again when you switch to another skin."}</p>
+          </div>
+        ) : (
+          <>
+            <div className="settings-accent-grid">
+              {accentOptions.map((option) => (
+                <button
+                  className={
+                    option.id === selectedAccentId
+                      ? "settings-accent-preset is-active"
+                      : "settings-accent-preset"
+                  }
+                  key={option.id}
+                  onClick={() => onAccentSelect(option.id)}
+                  type="button"
+                >
+                  <span className="settings-accent-preset__swatch" data-accent={option.id} />
+                  <span className="settings-accent-preset__title">{option.label}</span>
+                  <span className="hint settings-safety-preset__meta">{option.description}</span>
+                </button>
+              ))}
+            </div>
+            <p className="hint">{labels.currentAccent(selectedAccentLabel)}</p>
+          </>
+        )}
       </div>
       <div className="settings-safety-preset-section">
         <div className="settings-safety-preset-header">

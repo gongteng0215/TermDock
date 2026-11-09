@@ -32,6 +32,7 @@ interface ServerHealthInspectorContentProps {
 type ResourceMetricKey = "cpuUsagePercent" | "memoryUsagePercent" | "diskUsagePercent";
 
 interface ResourceMeterProps {
+  resource: "cpu" | "memory" | "disk" | "gpu" | "vram";
   alert?: boolean;
   delta?: number;
   detail?: string;
@@ -40,12 +41,12 @@ interface ResourceMeterProps {
   threshold?: number;
 }
 
-function ResourceMeter({ alert, delta, detail, label, percent, threshold }: ResourceMeterProps) {
+function ResourceMeter({ alert, delta, detail, label, percent, threshold, resource }: ResourceMeterProps) {
   const available = percent !== undefined && Number.isFinite(percent);
   const safePercent = available ? Math.max(0, Math.min(100, percent)) : 0;
   const trend = delta === undefined || Math.abs(delta) < 0.5 ? "steady" : delta > 0 ? "up" : "down";
   return (
-    <div className={`server-health-meter${alert ? " is-alert" : ""}${available ? "" : " is-unavailable"}`}>
+    <div className={`server-health-meter${alert ? " is-alert" : ""}${available ? "" : " is-unavailable"}`} data-resource={resource}>
       <div className="server-health-meter__heading">
         <span>{label}</span>
         <strong>{available ? `${safePercent.toFixed(0)}%` : "—"}</strong>
@@ -138,9 +139,9 @@ export function ServerHealthInspectorContent({
         <>
           <div className="server-health-dashboard">
             <div className="server-health-dashboard__resources">
-              <ResourceMeter alert={alertStatus.cpuHigh} delta={resourceDeltas.cpuUsagePercent} label="CPU" percent={metrics?.cpuUsagePercent ?? 0} threshold={thresholds.cpuWarnPercent} />
-              <ResourceMeter alert={alertStatus.memoryHigh} delta={resourceDeltas.memoryUsagePercent} label="Memory" percent={metrics?.memoryUsagePercent ?? 0} threshold={thresholds.memoryWarnPercent} />
-              <ResourceMeter alert={alertStatus.diskHigh} delta={resourceDeltas.diskUsagePercent} label={`Disk ${serverHealth.diskPath || "/"}`} percent={metrics?.diskUsagePercent ?? 0} threshold={thresholds.diskWarnPercent} />
+              <ResourceMeter resource="cpu" alert={alertStatus.cpuHigh} delta={resourceDeltas.cpuUsagePercent} label="CPU" percent={metrics?.cpuUsagePercent ?? 0} threshold={thresholds.cpuWarnPercent} />
+              <ResourceMeter resource="memory" alert={alertStatus.memoryHigh} delta={resourceDeltas.memoryUsagePercent} label="Memory" percent={metrics?.memoryUsagePercent ?? 0} threshold={thresholds.memoryWarnPercent} />
+              <ResourceMeter resource="disk" alert={alertStatus.diskHigh} delta={resourceDeltas.diskUsagePercent} label={`Disk ${serverHealth.diskPath || "/"}`} percent={metrics?.diskUsagePercent ?? 0} threshold={thresholds.diskWarnPercent} />
             </div>
             <div className="server-health-dashboard__gpus">
               {serverHealth.gpus?.length ? serverHealth.gpus.map((gpu) => {
@@ -154,13 +155,13 @@ export function ServerHealthInspectorContent({
                       <span>GPU {gpu.index}</span>
                       <strong title={gpu.name}>{gpu.name}</strong>
                     </div>
-                    <ResourceMeter label="GPU utilization" percent={gpu.utilizationPercent} />
-                    <ResourceMeter label="VRAM" percent={memoryPercent} detail={memoryDetail} />
+                    <ResourceMeter resource="gpu" label="GPU utilization" percent={gpu.utilizationPercent} />
+                    <ResourceMeter resource="vram" label="VRAM" percent={memoryPercent} detail={memoryDetail} />
                   </section>
                 );
               }) : (
                 <div className="server-health-gpu-summary">
-                  <ResourceMeter label="GPU" />
+                  <ResourceMeter resource="gpu" label="GPU" />
                   <p className="server-health-gpu-summary__status" role="status">
                     {serverHealth.gpuStatus === "error" ? "GPU collection failed" : "GPU metrics unavailable"}
                   </p>

@@ -55,6 +55,7 @@ export function WorkbenchAppShell({
   if (isCockpitUiThemeId(shellThemeId) && cockpitChrome) {
     return (
       <CockpitWorkbenchShell
+        saberTheme={shellThemeId === "saber"}
         appInlineHintPanelProps={appInlineHintPanelProps}
         chrome={cockpitChrome}
         commandHistoryInspectorSectionProps={commandHistoryInspectorSectionProps}

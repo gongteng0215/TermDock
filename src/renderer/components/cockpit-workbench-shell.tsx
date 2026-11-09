@@ -21,6 +21,10 @@ import {
   ServerHealthInspectorSection
 } from "./workbench-panels";
 import { ServerHealthInspectorContent } from "./server-health-inspector-content";
+import { SaberCompanion } from "./saber-companion";
+import { SaberHealthStrip } from "./saber-health-strip";
+import { SaberWorkbenchFrame } from "./saber-workbench-frame";
+import { SaberAppearanceSurface, SaberWallpaperBackdrop, SaberWallpaperProvider } from "./saber-wallpaper";
 import {
   TerminalWorkspaceHost,
   type TerminalWorkspaceHostProps
@@ -51,6 +55,7 @@ export interface CockpitChromeProps {
 }
 
 export interface CockpitWorkbenchShellProps {
+  saberTheme?: boolean;
   chrome: CockpitChromeProps;
   appInlineHintPanelProps: ComponentProps<typeof AppInlineHintPanel>;
   commandHistoryInspectorSectionProps: ComponentProps<typeof CommandHistoryInspectorSection>;
@@ -89,10 +94,12 @@ function parseProgressPercent(label: string): number | null {
 }
 
 function CockpitTransferStrip({
+  compact = false,
   expanded,
   onToggle,
   transferDockProps
 }: {
+  compact?: boolean;
   expanded: boolean;
   onToggle: () => void;
   transferDockProps: TransferDockProps;
@@ -137,7 +144,7 @@ function CockpitTransferStrip({
 
   return (
     <section
-      className={expanded ? "cockpit-transfer-strip is-expanded" : "cockpit-transfer-strip"}
+      className={`cockpit-transfer-strip${expanded ? " is-expanded" : ""}${compact ? " is-compact" : ""}`}
       data-testid="cockpit-transfer-strip"
     >
       <button
@@ -152,7 +159,7 @@ function CockpitTransferStrip({
           <strong>{primary?.name ?? "Transfers idle"}</strong>
           <small>{notice?.message ?? directionLabel}</small>
         </span>
-        <span
+        {!compact || primary ? <span
           className="cockpit-transfer-strip__progress"
           style={
             {
@@ -162,28 +169,32 @@ function CockpitTransferStrip({
         >
           <i />
           <small>{primary?.progressLabel ?? "0 active tasks"}</small>
-        </span>
-        {isComplete ? <Check aria-hidden="true" size={18} strokeWidth={2.2} /> : <span />}
+        </span> : null}
+        {isComplete ? <Check aria-hidden="true" size={18} strokeWidth={2.2} /> : compact ? null : <span />}
       </button>
       <div className="cockpit-transfer-strip__count">
         <small>UPLOADS</small>
-        <strong>{uploadActive}</strong>
-        <span>
+        {compact ? <span className="cockpit-transfer-strip__compact-counts">
+          <span>Running <b>{uploadRunning}</b></span>
+          <span>Queued <b>{uploadQueued}</b></span>
+        </span> : <><strong>{uploadActive}</strong><span>
           Running {uploadRunning}
           <br />
           Queued {uploadQueued}
-        </span>
+        </span></>}
       </div>
       <div className="cockpit-transfer-strip__count">
         <small>DOWNLOADS</small>
-        <strong>{downloadActive}</strong>
-        <span>
+        {compact ? <span className="cockpit-transfer-strip__compact-counts">
+          <span>Running <b>{downloadRunning}</b></span>
+          <span>Queued <b>{downloadQueued}</b></span>
+        </span> : <><strong>{downloadActive}</strong><span>
           Running {downloadRunning}
           <br />
           Queued {downloadQueued}
-        </span>
+        </span></>}
       </div>
-      <button
+      {!compact || failedRetryCandidateTotal > 0 ? <button
         className="cockpit-transfer-strip__retry"
         disabled={!canRetryAllFailed}
         onClick={onRetryAllFailed}
@@ -191,7 +202,7 @@ function CockpitTransferStrip({
       >
         <RefreshCw aria-hidden="true" size={13} strokeWidth={1.8} />
         {labels.retryAllFailed} ({failedRetryCandidateTotal})
-      </button>
+      </button> : null}
     </section>
   );
 }
@@ -330,6 +341,7 @@ function CockpitBottomDock({
 }
 
 export function CockpitWorkbenchShell({
+  saberTheme = false,
   chrome,
   appInlineHintPanelProps,
   commandHistoryInspectorSectionProps,
@@ -343,134 +355,196 @@ export function CockpitWorkbenchShell({
   const { activeDock } = chrome;
 
   return (
-    <div className="cockpit-shell" data-active-panel={activeDock}>
-      <CockpitTopHud
-        autoReconnectEnabled={chrome.autoReconnectEnabled}
-        hasReconnectTarget={chrome.hasReconnectTarget}
-        onOpenSafety={chrome.onOpenSafety}
-        onReconnect={chrome.onReconnect}
-        reconnectBusy={chrome.reconnectBusy}
-        reconnectDelaySeconds={chrome.reconnectDelaySeconds}
-        safetyEnabled={chrome.safetyEnabled}
-      />
-      <div className="cockpit-stage">
-        <aside className="cockpit-rail cockpit-rail--left">
-          <CockpitModule focus={activeDock === "files"} testId="cockpit-files" title="SFTP FILES">
-            <SftpExplorerSection {...sftpExplorerSectionProps} />
-          </CockpitModule>
-        </aside>
-        <div className="cockpit-center">
-          <section
-            className={
-              activeDock === "terminal" ? "cockpit-terminal is-focus" : "cockpit-terminal"
-            }
-            data-testid="cockpit-terminal"
-          >
-            <TerminalWorkspaceHost {...terminalWorkspaceProps} />
-          </section>
-          <section
-            className={
-              activeDock === "transfers" ? "cockpit-transfer is-focus" : "cockpit-transfer"
-            }
-            data-testid="cockpit-transfers"
-          >
-            <CockpitTransferStrip
-              expanded={activeDock === "transfers"}
-              onToggle={() =>
-                chrome.onDockSelect(activeDock === "transfers" ? "terminal" : "transfers")
+    <SaberWallpaperProvider enabled={saberTheme} language={terminalWorkspaceProps.language}>
+    <SaberAppearanceSurface activePanel={activeDock}>
+      <SaberWallpaperBackdrop />
+      <div className="cockpit-scene">
+        {saberTheme ? <SaberWorkbenchFrame /> : null}
+        {saberTheme ? (
+          <div className="saber-theme-banner" aria-hidden="true">
+            <span className="saber-theme-banner__label">TermDock · SABER · Royal Watch</span>
+          </div>
+        ) : null}
+        <CockpitTopHud
+          autoReconnectEnabled={chrome.autoReconnectEnabled}
+          hasReconnectTarget={chrome.hasReconnectTarget}
+          onOpenSafety={chrome.onOpenSafety}
+          onReconnect={chrome.onReconnect}
+          reconnectBusy={chrome.reconnectBusy}
+          reconnectDelaySeconds={chrome.reconnectDelaySeconds}
+          safetyEnabled={chrome.safetyEnabled}
+        />
+        <div className="cockpit-stage">
+          <aside className="cockpit-rail cockpit-rail--left">
+            <CockpitModule focus={activeDock === "files"} testId="cockpit-files" title="SFTP FILES">
+              <SftpExplorerSection {...sftpExplorerSectionProps} />
+            </CockpitModule>
+          </aside>
+          <div className="cockpit-center">
+            <section
+              className={
+                activeDock === "terminal" ? "cockpit-terminal is-focus" : "cockpit-terminal"
               }
+              data-testid="cockpit-terminal"
+            >
+              <TerminalWorkspaceHost {...terminalWorkspaceProps} saberTheme={saberTheme} />
+            </section>
+            {saberTheme ? (
+              <SaberHealthStrip
+                disabled={serverHealthInspectorSectionProps.toggleDisabled}
+                health={serverHealthInspectorContentProps}
+                onOpenDetails={serverHealthInspectorSectionProps.onToggleDetail}
+              />
+            ) : null}
+            <section
+              className={
+                activeDock === "transfers" ? "cockpit-transfer is-focus" : "cockpit-transfer"
+              }
+              data-testid="cockpit-transfers"
+            >
+              <CockpitTransferStrip
+              compact={saberTheme}
+                expanded={activeDock === "transfers"}
+                onToggle={() =>
+                  chrome.onDockSelect(activeDock === "transfers" ? "terminal" : "transfers")
+                }
+                transferDockProps={transferDockProps}
+              />
+              {activeDock === "transfers" ? <TransferDock {...transferDockProps} forceExpanded /> : null}
+            </section>
+            <CockpitBottomDock active={activeDock} onSelect={chrome.onDockSelect} />
+          </div>
+          <aside className="cockpit-rail cockpit-rail--right">
+            <CockpitModule focus={false} testId="cockpit-sessions" title="SESSIONS">
+              <SessionsInspectorSection {...sessionsInspectorSectionProps} />
+            </CockpitModule>
+            <CockpitModule
+              focus={activeDock === "monitor"}
+              testId="cockpit-health"
+              title="SERVER HEALTH"
+              trailing={
+                <>
+                  {!serverHealthInspectorSectionProps.toggleDisabled ? (
+                    <button
+                      className="cockpit-module__health-action"
+                      onClick={serverHealthInspectorSectionProps.onToggleDetail}
+                      title="Show server health details"
+                      type="button"
+                    >
+                      Info
+                    </button>
+                  ) : null}
+                  {serverHealthInspectorSectionProps.isMonitorPinned ? (
+                    <button
+                      className="cockpit-module__health-action"
+                      disabled={
+                        serverHealthInspectorSectionProps.checkMonitorDisabled ||
+                        serverHealthInspectorSectionProps.monitorCheckBusy
+                      }
+                      onClick={serverHealthInspectorSectionProps.onCheckMonitor}
+                      title="Run a Fleet Health check now"
+                      type="button"
+                    >
+                      {serverHealthInspectorSectionProps.monitorCheckBusy ? "Checking" : "Check"}
+                    </button>
+                  ) : null}
+                  <button
+                    className={
+                      serverHealthInspectorSectionProps.isMonitorPinned
+                        ? "cockpit-module__health-action is-pinned"
+                        : "cockpit-module__health-action"
+                    }
+                    disabled={
+                      serverHealthInspectorSectionProps.pinMonitorDisabled ||
+                      serverHealthInspectorSectionProps.monitorPinBusy
+                    }
+                    onClick={
+                      serverHealthInspectorSectionProps.isMonitorPinned
+                        ? serverHealthInspectorSectionProps.onOpenFleet
+                        : serverHealthInspectorSectionProps.onPinMonitor
+                    }
+                    title={
+                      serverHealthInspectorSectionProps.isMonitorPinned
+                        ? "Open Fleet Health for this fixed monitor"
+                        : "Pin this session for Fleet Health monitoring"
+                    }
+                    type="button"
+                  >
+                    {serverHealthInspectorSectionProps.monitorPinBusy
+                      ? "Pinning..."
+                      : serverHealthInspectorSectionProps.isMonitorPinned
+                        ? "Fleet"
+                        : "Pin"}
+                  </button>
+                </>
+              }
+            >
+              <ServerHealthInspectorSection {...serverHealthInspectorSectionProps}>
+                <ServerHealthInspectorContent {...serverHealthInspectorContentProps} />
+              </ServerHealthInspectorSection>
+            </CockpitModule>
+            <CockpitModule
+              focus={
+                activeDock === "history" ||
+                activeDock === "operations" ||
+                activeDock === "retry"
+              }
+              testId="cockpit-history"
+              title="HISTORY / OPERATIONS"
+              trailing={
+                activeDock === "operations" ? <span className="cockpit-chip">OPS</span> : null
+              }
+            >
+              <CommandHistoryInspectorSection {...commandHistoryInspectorSectionProps} />
+            </CockpitModule>
+          </aside>
+        </div>
+        <AppInlineHintPanel {...appInlineHintPanelProps} hideWhenEmpty />
+        {saberTheme ? (
+          <SaberCompanion status={
+            <SaberWorkbenchStatus
+              activeTabTitle={commandHistoryInspectorSectionProps.activeTabTitle}
+              connected={commandHistoryInspectorSectionProps.activeTabConnected}
+              language={terminalWorkspaceProps.language}
+              tabCount={terminalWorkspaceProps.tabs.length}
               transferDockProps={transferDockProps}
             />
-            {activeDock === "transfers" ? <TransferDock {...transferDockProps} forceExpanded /> : null}
-          </section>
-          <CockpitBottomDock active={activeDock} onSelect={chrome.onDockSelect} />
-        </div>
-        <aside className="cockpit-rail cockpit-rail--right">
-          <CockpitModule focus={false} testId="cockpit-sessions" title="SESSIONS">
-            <SessionsInspectorSection {...sessionsInspectorSectionProps} />
-          </CockpitModule>
-          <CockpitModule
-            focus={activeDock === "monitor"}
-            testId="cockpit-health"
-            title="SERVER HEALTH"
-            trailing={
-              <>
-                {!serverHealthInspectorSectionProps.toggleDisabled ? (
-                  <button
-                    className="cockpit-module__health-action"
-                    onClick={serverHealthInspectorSectionProps.onToggleDetail}
-                    title="Show server health details"
-                    type="button"
-                  >
-                    Info
-                  </button>
-                ) : null}
-                {serverHealthInspectorSectionProps.isMonitorPinned ? (
-                  <button
-                    className="cockpit-module__health-action"
-                    disabled={
-                      serverHealthInspectorSectionProps.checkMonitorDisabled ||
-                      serverHealthInspectorSectionProps.monitorCheckBusy
-                    }
-                    onClick={serverHealthInspectorSectionProps.onCheckMonitor}
-                    title="Run a Fleet Health check now"
-                    type="button"
-                  >
-                    {serverHealthInspectorSectionProps.monitorCheckBusy ? "Checking" : "Check"}
-                  </button>
-                ) : null}
-                <button
-                  className={
-                    serverHealthInspectorSectionProps.isMonitorPinned
-                      ? "cockpit-module__health-action is-pinned"
-                      : "cockpit-module__health-action"
-                  }
-                  disabled={
-                    serverHealthInspectorSectionProps.pinMonitorDisabled ||
-                    serverHealthInspectorSectionProps.monitorPinBusy
-                  }
-                  onClick={
-                    serverHealthInspectorSectionProps.isMonitorPinned
-                      ? serverHealthInspectorSectionProps.onOpenFleet
-                      : serverHealthInspectorSectionProps.onPinMonitor
-                  }
-                  title={
-                    serverHealthInspectorSectionProps.isMonitorPinned
-                      ? "Open Fleet Health for this fixed monitor"
-                      : "Pin this session for Fleet Health monitoring"
-                  }
-                  type="button"
-                >
-                  {serverHealthInspectorSectionProps.monitorPinBusy
-                    ? "Pinning..."
-                    : serverHealthInspectorSectionProps.isMonitorPinned
-                      ? "Fleet"
-                      : "Pin"}
-                </button>
-              </>
-            }
-          >
-            <ServerHealthInspectorSection {...serverHealthInspectorSectionProps}>
-              <ServerHealthInspectorContent {...serverHealthInspectorContentProps} />
-            </ServerHealthInspectorSection>
-          </CockpitModule>
-          <CockpitModule
-            focus={
-              activeDock === "history" ||
-              activeDock === "operations" ||
-              activeDock === "retry"
-            }
-            testId="cockpit-history"
-            title="HISTORY / OPERATIONS"
-            trailing={
-              activeDock === "operations" ? <span className="cockpit-chip">OPS</span> : null
-            }
-          >
-            <CommandHistoryInspectorSection {...commandHistoryInspectorSectionProps} />
-          </CockpitModule>
-        </aside>
+          } />
+        ) : null}
       </div>
-      <AppInlineHintPanel {...appInlineHintPanelProps} hideWhenEmpty />
-    </div>
+    </SaberAppearanceSurface>
+    </SaberWallpaperProvider>
+  );
+}
+
+function SaberWorkbenchStatus({ activeTabTitle, connected, language, tabCount, transferDockProps }: {
+  activeTabTitle: string | null;
+  connected: boolean;
+  language: TerminalWorkspaceHostProps["language"];
+  tabCount: number;
+  transferDockProps: TransferDockProps;
+}) {
+  const zh = language === "zh-CN";
+  const { uploadPanel, downloadPanel, failedRetryCandidateTotal } = transferDockProps;
+  const running = uploadPanel.runningCount + downloadPanel.runningCount;
+  const queued = uploadPanel.queuedCount + downloadPanel.queuedCount;
+  const connectionLabel = !activeTabTitle
+    ? zh ? "无会话" : "No session"
+    : connected
+      ? zh ? "已连接" : "Connected"
+      : zh ? "未连接" : "Disconnected";
+  return (
+    <>
+      <span className="saber-status__session" title={activeTabTitle ?? undefined}>
+        <span className={`saber-status__connection${connected ? " is-connected" : ""}`}>
+          {connectionLabel}
+        </span>
+        {activeTabTitle ? <strong>{activeTabTitle}</strong> : null}
+      </span>
+      <span>{zh ? "标签" : "Tabs"} <b>{tabCount}</b></span>
+      <span>{zh ? "传输中" : "Transferring"} <b>{running}</b></span>
+      <span>{zh ? "排队" : "Queued"} <b>{queued}</b></span>
+      {failedRetryCandidateTotal > 0 ? <span className="saber-status__failed">{zh ? "失败" : "Failed"} <b>{failedRetryCandidateTotal}</b></span> : null}
+    </>
   );
 }

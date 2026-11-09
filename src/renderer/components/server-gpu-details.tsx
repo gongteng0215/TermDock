@@ -1,10 +1,11 @@
 import type { ServerGpuSnapshot, ServerHealthSnapshot } from "../../shared/terminal";
 
-export function HealthUsageMeter({ value, label }: { value: number | undefined; label: string }) {
+export function HealthUsageMeter({ value, label, resource }: { value: number | undefined; label: string; resource?: "gpu" | "vram" }) {
   const available = value !== undefined && Number.isFinite(value);
   return (
     <div
       className={`server-health-usage-meter${available ? "" : " is-unavailable"}`}
+      data-resource={resource}
       role={available ? "meter" : undefined}
       aria-label={label}
       aria-valuemin={available ? 0 : undefined}
@@ -52,11 +53,11 @@ export function ServerGpuDetails({
           </header>
           <div className="server-health-gpu-reading">
             <div><span>GPU utilization</span><strong>{gpu.utilizationPercent === undefined ? "—" : formatPercent(gpu.utilizationPercent)}</strong></div>
-            <HealthUsageMeter value={gpu.utilizationPercent} label="GPU utilization" />
+            <HealthUsageMeter resource="gpu" value={gpu.utilizationPercent} label="GPU utilization" />
           </div>
           <div className="server-health-gpu-reading">
             <div><span>VRAM</span><strong>{gpu.memoryUsedBytes === undefined ? "—" : formatBytes(gpu.memoryUsedBytes)} / {gpu.memoryTotalBytes === undefined ? "—" : formatBytes(gpu.memoryTotalBytes)}</strong></div>
-            <HealthUsageMeter value={gpuMemoryPercent(gpu)} label="VRAM usage" />
+            <HealthUsageMeter resource="vram" value={gpuMemoryPercent(gpu)} label="VRAM usage" />
           </div>
           <dl className="server-health-gpu-specs">
             <div><dt>Temperature</dt><dd>{gpu.temperatureCelsius === undefined ? "—" : `${gpu.temperatureCelsius.toFixed(0)} °C`}</dd></div>

@@ -2635,6 +2635,8 @@ body::before {
   min-width: 0;
   min-height: 0;
   overflow: auto;
+  /* Both axes belong to this viewport, not to a full-height nested list. */
+  scrollbar-gutter: stable;
   display: block;
 }
 
@@ -2937,12 +2939,10 @@ body::before {
 
 .sftp-list--details {
   width: 100%;
-  max-width: 100%;
-  overflow-x: auto;
-  overflow-y: visible;
-  padding-bottom: var(--space-2);
-  scrollbar-width: thin;
-  scrollbar-color: var(--scrollbar-thumb-hover) var(--scrollbar-track-elevated);
+  min-width: 320px;
+  max-width: none;
+  overflow: visible;
+  padding-bottom: 0;
 }
 
 .sftp-list__item--details {
@@ -7041,20 +7041,12 @@ body::before {
 }
 
 *::-webkit-scrollbar-thumb:hover {
-  background: linear-gradient(
-    180deg,
-    rgba(167, 190, 214, 0.54) 0%,
-    rgba(116, 137, 160, 0.7) 100%
-  );
+  background: var(--scrollbar-thumb-hover);
   background-clip: padding-box;
 }
 
 *::-webkit-scrollbar-thumb:active {
-  background: linear-gradient(
-    180deg,
-    rgba(192, 212, 233, 0.7) 0%,
-    rgba(136, 159, 184, 0.82) 100%
-  );
+  background: var(--scrollbar-thumb-active);
   background-clip: padding-box;
 }
 
@@ -7104,11 +7096,7 @@ body::before {
 .terminal-history-dialog__list-shell::-webkit-scrollbar-thumb,
 .terminal-history-dialog__list::-webkit-scrollbar-thumb,
 .modal::-webkit-scrollbar-thumb {
-  background: linear-gradient(
-    180deg,
-    rgba(147, 171, 196, 0.28) 0%,
-    rgba(98, 117, 138, 0.42) 100%
-  );
+  background: var(--scrollbar-thumb);
   background-clip: padding-box;
 }
 
@@ -7139,10 +7127,6 @@ body::before {
 .terminal-history-dialog__list-shell:hover::-webkit-scrollbar-thumb,
 .terminal-history-dialog__list:hover::-webkit-scrollbar-thumb,
 .modal:hover::-webkit-scrollbar-thumb {
-  background: linear-gradient(
-    180deg,
-    rgba(160, 184, 209, 0.42) 0%,
-    rgba(111, 131, 153, 0.6) 100%
-  );
+  background: var(--scrollbar-thumb-elevated);
   background-clip: padding-box;
 }
