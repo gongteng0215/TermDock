@@ -158,6 +158,11 @@ export interface ServerProcessSnapshot {
 
 export type TerminalEvent =
   | {
+      type: "input-error";
+      tabId: string;
+      message: string;
+    }
+  | {
       tabId: string;
       type: "activity";
       activity: TerminalActivity;

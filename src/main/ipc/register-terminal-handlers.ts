@@ -9,9 +9,19 @@ export function registerTerminalHandlers(terminalService: TerminalService): void
     async (event, tabId: string, sessionId: string, dimensions?: TerminalDimensions) =>
       terminalService.connect(tabId, sessionId, event.sender, dimensions)
   );
-  ipcMain.handle("terminal:write", async (_event, tabId: string, data: string) =>
-    terminalService.write(tabId, data)
+  ipcMain.handle("terminal:write", async (event, tabId: string, data: string) =>
+    terminalService.write(tabId, data, event.sender)
   );
+  ipcMain.on("terminal:input", (event, tabId: unknown, data: unknown) => {
+    if (event.senderFrame !== event.sender.mainFrame || typeof tabId !== "string" || typeof data !== "string") return;
+    void terminalService.write(tabId, data, event.sender).catch(() => {
+      if (!event.sender.isDestroyed()) {
+        // A failed keystroke must not report a disconnected session or echo
+        // the user's command text into logs/UI.
+        event.sender.send("terminal:event", { type: "input-error", tabId, message: "Terminal input could not be sent." });
+      }
+    });
+  });
   ipcMain.handle(
     "terminal:respondHostKeyPrompt",
     async (_event, tabId: string, promptId: string, decision: "trust" | "replace" | "reject") =>

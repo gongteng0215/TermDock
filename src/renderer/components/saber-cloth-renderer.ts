@@ -168,7 +168,11 @@ export function createSaberClothRenderer(
 ): SaberClothRenderer {
   const gl = canvas.getContext("webgl", {
     alpha: true,
-    antialias: true,
+    // The texture already has a soft alpha silhouette; this 2D layer needs no
+    // multisample, depth or stencil buffers competing with xterm's WebGL view.
+    antialias: false,
+    depth: false,
+    stencil: false,
     premultipliedAlpha: true,
     powerPreference: "low-power"
   });

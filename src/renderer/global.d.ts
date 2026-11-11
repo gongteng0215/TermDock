@@ -215,6 +215,7 @@ interface TermDockApi {
   terminal: {
     connect: (tabId: string, sessionId: string, dimensions?: TerminalDimensions) => Promise<void>;
     write: (tabId: string, data: string) => Promise<void>;
+    sendInput?: (tabId: string, data: string) => void;
     respondHostKeyPrompt: (tabId: string, promptId: string, decision: "trust" | "replace" | "reject") => Promise<void>;
     respondKeyboardInteractivePrompt: (tabId: string, promptId: string, responses: string[]) => Promise<void>;
     resize: (tabId: string, cols: number, rows: number) => Promise<void>;

@@ -2,6 +2,26 @@
 
 [中文](RELEASE_NOTES.zh-CN.md)
 
+## v0.1.55 (2026-11-11)
+
+### Highlights
+
+- Added **Alt+K** to clear the focused terminal view, also shown in its context menu. Clear stays local and does not send a shell command or interrupt the running process.
+- Keyboard input uses an ordered one-way IPC path after the existing command guard, avoiding a request/reply barrier per keystroke. Interactive SSH and jump-host TCP connections disable small-packet aggregation.
+- Terminal editor-mode detection now follows buffer-change events instead of scanning every tab every 200 ms. Hidden panes skip fitting, and resize observations share a pending frame.
+- Terminal WebGL renderers load on activation and use a two-entry LRU cache. Hidden windows release pooled renderers; terminal buffers, scrollback and SSH connections remain active, with the built-in renderer available on GPU failure.
+- Added memo boundaries and reusable row models for terminal, session and file panels. File search indexing and sorting are separate, avoiding repeated sorting/date parsing while typing a query.
+- UI health/process polling pauses while hidden and refreshes on return. Silent refreshes avoid an extra loading-state render; background transfers and independent task/fleet monitors continue normally.
+- Transfer progress retains only the latest cumulative value per task and combines ordinary progress into 100 ms UI ticks. State transitions and completion/failure/cancellation still flush immediately; transfer I/O is not throttled.
+- Transfer/history updates merge by key and sort once per batch. History collection no longer relies on side effects in React updater callbacks. SQLite history saves write changed rows in an immediate transaction instead of rebuilding the table; the existing schema/API and persistence timing remain intact.
+- Removed duplicate command-history persistence and reduced repeated status-summary scans.
+- Terminal menu painting is isolated from live canvases. Saber uses cached static white silhouette light in place of per-frame outline-shadow filters; breathing backlight, cloth/hair animation, blinking and sword glow remain.
+
+### Release notes
+
+- Compiler/production-build and artifact-content checks are used for this release. Automated runtime, UI, installer smoke tests and performance benchmarks are deliberately skipped; no numeric latency/FPS improvement is claimed.
+- Windows installer/ZIP and macOS Intel/Apple Silicon DMG/ZIP packages are provided. Signing and notarization depend on release credentials; the workflow reports the actual mode.
+
 ## v0.1.54 (2026-11-09)
 
 ### Highlights

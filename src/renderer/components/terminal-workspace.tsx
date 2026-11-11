@@ -9,6 +9,7 @@ import type { IDisposable, ITheme } from "@xterm/xterm";
 import type { TerminalActivity, TerminalConnectionStatus } from "../../shared/terminal";
 import { formatSshConnectionError } from "../../shared/ssh-error-diagnostics";
 import type { AppLanguage } from "../i18n";
+import { TerminalWebglPool } from "../terminal-webgl-pool";
 import {
   inspectDangerousCommandText,
   shouldInspectDangerousCommandWrite,
@@ -113,6 +114,7 @@ interface TerminalWorkspaceProps {
   getDangerousCommandSessionGroupName?: (tabId: string) => string | null;
   requestDangerousCommandApproval?: (request: DangerousCommandApprovalRequest) => Promise<boolean>;
   onCommandHistoryChange?: (entries: TerminalCommandHistoryEntry[]) => void;
+  persistCommandHistoryLocally?: boolean;
   onActiveEditorModeChange?: (isEditorMode: boolean) => void;
   emptyStateAction?: {
     hint: string;
@@ -506,6 +508,7 @@ export function TerminalWorkspace({
   getDangerousCommandSessionGroupName,
   requestDangerousCommandApproval,
   onCommandHistoryChange,
+  persistCommandHistoryLocally = true,
   onActiveEditorModeChange,
   emptyStateAction
 }: TerminalWorkspaceProps) {
@@ -519,6 +522,10 @@ export function TerminalWorkspace({
   const commandHistoryInputRef = useRef<HTMLInputElement | null>(null);
   const containerRefs = useRef(new Map<string, HTMLDivElement>());
   const terminalRefs = useRef(new Map<string, TerminalInstance>());
+  const webglPoolRef = useRef<TerminalWebglPool | null>(null);
+  if (!webglPoolRef.current) webglPoolRef.current = new TerminalWebglPool();
+  const activeTabIdRef = useRef(activeTabId);
+  activeTabIdRef.current = activeTabId;
   const searchStateRef = useRef(new Map<string, TerminalSearchState>());
   const reconnectAttemptsRef = useRef(new Map<string, number>());
   const reconnectTimersRef = useRef(new Map<string, number>());
@@ -575,7 +582,9 @@ export function TerminalWorkspace({
     tabEditorModesRef.current = tabEditorModes;
   }, [tabEditorModes]);
   useEffect(() => {
-    if (typeof window === "undefined") {
+    // The full app already persists history (and dual-writes SQLite). Keep the
+    // standalone default, but avoid serializing/writing the same array twice.
+    if (!persistCommandHistoryLocally || typeof window === "undefined") {
       return;
     }
     try {
@@ -589,7 +598,7 @@ export function TerminalWorkspace({
     } catch {
       // Ignore storage failures; runtime history remains available.
     }
-  }, [commandHistoryEntries]);
+  }, [commandHistoryEntries, persistCommandHistoryLocally]);
 
   useEffect(() => {
     onCommandHistoryChange?.(commandHistoryEntries);
@@ -661,8 +670,8 @@ export function TerminalWorkspace({
       }
 
       // A commit toward `isAlternate` is already scheduled. Let it run instead of
-      // resetting it on every poll — the 200ms poll interval would otherwise keep
-      // pushing the deadline forward and the mode would never commit.
+      // resetting it on repeated observations, which would keep pushing the
+      // deadline forward and prevent the mode from ever committing.
       if (probe.pendingTimer !== null && probe.pendingTarget === isAlternate) {
         return;
       }
@@ -692,9 +701,16 @@ export function TerminalWorkspace({
     },
     [editorFocusModeEnabled, setTabEditorMode]
   );
+  const proposeTabEditorModeRef = useRef(proposeTabEditorMode);
+  proposeTabEditorModeRef.current = proposeTabEditorMode;
 
   useEffect(() => {
     if (editorFocusModeEnabled) {
+      // Enabling auto-layout may happen while a TUI is already open, without
+      // a new buffer switch. Sample once; later changes arrive via xterm events.
+      for (const [tabId, instance] of terminalRefs.current) {
+        proposeTabEditorMode(tabId, isTerminalInAlternateScreen(instance.terminal));
+      }
       return;
     }
     for (const probe of alternateEditorModeProbesRef.current.values()) {
@@ -706,7 +722,7 @@ export function TerminalWorkspace({
     for (const tabId of Object.keys(tabEditorModesRef.current)) {
       setTabEditorMode(tabId, false);
     }
-  }, [editorFocusModeEnabled, setTabEditorMode]);
+  }, [editorFocusModeEnabled, proposeTabEditorMode, setTabEditorMode]);
 
   const isActiveEditorMode =
     editorFocusModeEnabled && activeTabId ? (tabEditorModes[activeTabId] ?? false) : false;
@@ -812,7 +828,10 @@ export function TerminalWorkspace({
   const fitTerminal = useCallback((tabId: string) => {
     const instance = terminalRefs.current.get(tabId);
     const container = containerRefs.current.get(tabId);
-    if (!instance || !container) {
+    if (!instance || !container || tabId !== activeTabIdRef.current) {
+      return;
+    }
+    if (container.clientWidth <= 0 || container.clientHeight <= 0) {
       return;
     }
 
@@ -836,6 +855,7 @@ export function TerminalWorkspace({
   const scheduleDeferredFit = useCallback(
     (tabId: string) => {
       clearDeferredFitTimers(tabId);
+      if (tabId !== activeTabIdRef.current) return;
       const timers: number[] = [];
       const schedule = (delayMs: number) => {
         const timer = window.setTimeout(() => {
@@ -1257,6 +1277,17 @@ export function TerminalWorkspace({
     [terminalApi]
   );
 
+  const clearTerminal = useCallback((tabId: string) => {
+    const instance = terminalRefs.current.get(tabId);
+    if (!instance) return;
+    // Match the menu's local Clear behavior; never send shell commands/keys.
+    instance.terminal.clearSelection();
+    instance.terminal.clear();
+    instance.terminal.scrollToBottom();
+    instance.terminal.focus();
+    closeContextMenu();
+  }, [closeContextMenu]);
+
   const selectAllTerminal = useCallback((tabId: string) => {
     const instance = terminalRefs.current.get(tabId);
     if (!instance) {
@@ -1493,9 +1524,12 @@ export function TerminalWorkspace({
         return;
       }
       const instance = terminalRefs.current.get(tabId) ?? null;
+      const writeInput = (data: string) => terminalApi.sendInput
+        ? terminalApi.sendInput(tabId, data)
+        : terminalApi.write(tabId, data);
       if (instance?.terminal.buffer.active.type === "alternate") {
         commandInputBufferRef.current.set(tabId, "");
-        await terminalApi.write(tabId, rawData);
+        await writeInput(rawData);
         return;
       }
       let buffer = commandInputBufferRef.current.get(tabId) ?? "";
@@ -1570,11 +1604,13 @@ export function TerminalWorkspace({
         buffer.slice(0, MAX_TERMINAL_COMMAND_HISTORY_COMMAND_LENGTH)
       );
       if (forwarded) {
-        await terminalApi.write(tabId, forwarded);
+        await writeInput(forwarded);
       }
     },
     [queueCommandHistoryCapture, requestDangerousCommandApprovalForWrite, terminalApi]
   );
+  const sendTerminalInputRef = useRef(sendTerminalInput);
+  sendTerminalInputRef.current = sendTerminalInput;
 
   // Keep actions declarative so future right-click items can be appended here.
   const contextActions = useMemo<TerminalContextAction[]>(
@@ -1647,19 +1683,13 @@ export function TerminalWorkspace({
       },
       {
         id: "clear",
-        label: "Clear",
-        run: (tabId: string) => {
-          const instance = terminalRefs.current.get(tabId);
-          if (!instance) {
-            return;
-          }
-          instance.terminal.clear();
-          instance.terminal.focus();
-        },
+        label: "Clear (Alt+K)",
+        run: clearTerminal,
         isDisabled: (tabId: string) => !terminalRefs.current.has(tabId)
       }
     ],
     [
+      clearTerminal,
       copySelectionOrSendInterrupt,
       hasTerminalSelection,
       interruptTerminal,
@@ -1802,6 +1832,11 @@ export function TerminalWorkspace({
           if (current.activity?.status === event.activity.status && current.activity?.command === event.activity.command) return previous;
           return { ...previous, [event.tabId]: { ...current, activity: event.activity } };
         });
+        return;
+      }
+
+      if (event.type === "input-error") {
+        onError(event.message);
         return;
       }
 
@@ -2021,6 +2056,15 @@ export function TerminalWorkspace({
       if (isEditableTarget(event.target)) {
         return;
       }
+      if (event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey && normalizeEventHotkeyKey(event) === "k") {
+        const targetNode = event.target instanceof Node ? event.target : null;
+        const terminalFocused = stageRef.current?.contains(targetNode) || stageRef.current?.contains(document.activeElement);
+        if (!terminalFocused) return;
+        event.preventDefault();
+        event.stopPropagation();
+        clearTerminal(activeTabId);
+        return;
+      }
       const isInterruptKey =
         event.ctrlKey && !event.shiftKey && !event.altKey && !event.metaKey &&
         normalizeEventHotkeyKey(event) === "c";
@@ -2103,6 +2147,7 @@ export function TerminalWorkspace({
     };
   }, [
     activeTabId,
+    clearTerminal,
     copySelectionOrSendInterrupt,
     enqueueTerminalWriteTask,
     getActiveInstance,
@@ -2130,6 +2175,7 @@ export function TerminalWorkspace({
       instance.removeWheelListener();
       instance.dataDisposable.dispose();
       instance.terminal.dispose();
+      webglPoolRef.current?.remove(tabId);
       terminalRefs.current.delete(tabId);
       containerRefs.current.delete(tabId);
       searchStateRef.current.delete(tabId);
@@ -2177,38 +2223,21 @@ export function TerminalWorkspace({
       terminal.open(container);
       fitAddon.fit();
 
-      // Render with the GPU (WebGL) renderer instead of the DOM renderer. The
-      // DOM renderer mutates per-cell DOM nodes on every frame, which makes
-      // full-screen TUI apps (nano, vim, htop, crontab -e) repaint as visible
-      // flicker. WebGL paints to a single canvas and stays flicker-free. If the
-      // GPU context is unavailable or lost, dispose the addon so xterm falls
-      // back to the DOM renderer rather than crashing. Load the addon on demand
-      // so the WebGL chunk stays off the initial startup payload.
-      void import("@xterm/addon-webgl")
-        .then(({ WebglAddon }) => {
-          if (!terminalRefs.current.has(tab.id)) {
-            return;
-          }
-          try {
-            const webglAddon = new WebglAddon();
-            webglAddon.onContextLoss(() => {
-              webglAddon.dispose();
-            });
-            terminal.loadAddon(webglAddon);
-          } catch {
-            // WebGL2 unavailable (e.g. headless/software GPU); keep DOM renderer.
-          }
-        })
-        .catch(() => {
-          // Addon load failed; keep DOM renderer.
-        });
-
-      const dataDisposable = terminal.onData((data) => {
+      const inputDisposable = terminal.onData((data) => {
         enqueueTerminalWriteTask(tab.id, async () => {
-          await sendTerminalInput(tab.id, data);
+          await sendTerminalInputRef.current(tab.id, data);
         });
       });
-      proposeTabEditorMode(tab.id, isTerminalInAlternateScreen(terminal));
+      const bufferDisposable = terminal.buffer.onBufferChange((buffer) => {
+        proposeTabEditorModeRef.current(tab.id, buffer.type === "alternate");
+      });
+      const dataDisposable: IDisposable = {
+        dispose() {
+          inputDisposable.dispose();
+          bufferDisposable.dispose();
+        }
+      };
+      proposeTabEditorModeRef.current(tab.id, isTerminalInAlternateScreen(terminal));
       let wheelLineRemainder = 0;
       const onWheel = (event: WheelEvent) => {
         if (event.ctrlKey || event.altKey || event.metaKey) {
@@ -2282,6 +2311,7 @@ export function TerminalWorkspace({
           wheelTargets.clear();
         }
       });
+      webglPoolRef.current?.register(tab.id, terminal);
 
       if (tab.id === activeTabId) {
         terminal.focus();
@@ -2309,9 +2339,14 @@ export function TerminalWorkspace({
   ]);
 
   useEffect(() => {
-    if (!activeTabId) {
-      return;
-    }
+    const synchronizeRenderer = () => webglPoolRef.current?.setActive(activeTabId, !document.hidden);
+    synchronizeRenderer();
+    document.addEventListener("visibilitychange", synchronizeRenderer);
+    return () => document.removeEventListener("visibilitychange", synchronizeRenderer);
+  }, [activeTabId, terminalApi]);
+
+  useEffect(() => {
+    if (!activeTabId) return;
 
     fitTerminal(activeTabId);
     scheduleDeferredFit(activeTabId);
@@ -2331,7 +2366,7 @@ export function TerminalWorkspace({
 
     const observer = new ResizeObserver(() => {
       if (resizeFitFrameRef.current !== null) {
-        window.cancelAnimationFrame(resizeFitFrameRef.current);
+        return;
       }
       resizeFitFrameRef.current = window.requestAnimationFrame(() => {
         resizeFitFrameRef.current = null;
@@ -2350,20 +2385,6 @@ export function TerminalWorkspace({
   }, [activeTabId, fitTerminal]);
 
   useEffect(() => {
-    if (tabs.length === 0) {
-      return;
-    }
-    const interval = window.setInterval(() => {
-      for (const [tabId, instance] of terminalRefs.current.entries()) {
-        proposeTabEditorMode(tabId, isTerminalInAlternateScreen(instance.terminal));
-      }
-    }, 200);
-    return () => {
-      window.clearInterval(interval);
-    };
-  }, [proposeTabEditorMode, tabs.length]);
-
-  useEffect(() => {
     return () => {
       for (const [tabId, instance] of terminalRefs.current.entries()) {
         clearReconnectState(tabId);
@@ -2379,6 +2400,7 @@ export function TerminalWorkspace({
         }
       }
       terminalRefs.current.clear();
+      webglPoolRef.current?.clear();
       containerRefs.current.clear();
       searchStateRef.current.clear();
       commandInputBufferRef.current.clear();

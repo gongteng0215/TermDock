@@ -344,7 +344,7 @@ const SftpEntryRow = memo(function SftpEntryRow({
   );
 });
 
-export function SessionsInspectorSection({
+export const SessionsInspectorSection = memo(function SessionsInspectorSection({
   activeGroupLabel,
   activeContext,
   emptyStateLabel,
@@ -551,9 +551,9 @@ export function SessionsInspectorSection({
       </div>
     </section>
   );
-}
+});
 
-export function SftpExplorerSection({
+export const SftpExplorerSection = memo(function SftpExplorerSection({
   allVisibleEntriesSelected,
   bindingTabTitle,
   deleteProgressLabel,
@@ -885,7 +885,7 @@ export function SftpExplorerSection({
       )}
     </section>
   );
-}
+});
 
 export function ServerHealthInspectorSection({
   activeTabTitle,

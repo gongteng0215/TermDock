@@ -1,4 +1,4 @@
-import { Suspense, lazy } from "react";
+import { Suspense, lazy, memo } from "react";
 import type { ComponentProps } from "react";
 
 import type { TerminalWorkspace } from "./terminal-workspace";
@@ -9,7 +9,7 @@ const LazyTerminalWorkspace = lazy(async () => ({
 
 export type TerminalWorkspaceHostProps = ComponentProps<typeof TerminalWorkspace>;
 
-export function TerminalWorkspaceHost(props: TerminalWorkspaceHostProps) {
+export const TerminalWorkspaceHost = memo(function TerminalWorkspaceHost(props: TerminalWorkspaceHostProps) {
   return (
     <Suspense
       fallback={
@@ -21,4 +21,4 @@ export function TerminalWorkspaceHost(props: TerminalWorkspaceHostProps) {
       <LazyTerminalWorkspace {...props} />
     </Suspense>
   );
-}
+});

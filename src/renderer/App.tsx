@@ -5990,34 +5990,19 @@ export function App() {
     },
     [activeSftpBrowsePreferenceKey]
   );
-  const visibleSftpEntries = useMemo(() => {
-    const normalizedQuery = activeSftpBrowsePreferences.query.trim().toLocaleLowerCase();
-    const filteredEntries = (sftpDirectory?.entries ?? []).filter((entry) => {
-      if (
-        activeSftpBrowsePreferences.typeFilter === "files" &&
-        entry.kind !== "file"
-      ) {
-        return false;
-      }
-      if (
-        activeSftpBrowsePreferences.typeFilter === "directories" &&
-        entry.kind !== "directory"
-      ) {
-        return false;
-      }
-      if (!normalizedQuery) {
-        return true;
-      }
-      return `${entry.name}\n${entry.path}`.toLocaleLowerCase().includes(normalizedQuery);
-    });
+  const sftpSearchTextByPath = useMemo(() => new Map(
+    (sftpDirectory?.entries ?? []).map((entry) => [entry.path, `${entry.name}\n${entry.path}`.toLocaleLowerCase()])
+  ), [sftpDirectory?.entries]);
+  const sortedSftpEntries = useMemo(() => {
+    const entries = sftpDirectory?.entries ?? [];
     const directionMultiplier = activeSftpBrowsePreferences.sortDirection === "desc" ? -1 : 1;
     const modifiedAtTimestampByPath = new Map(
-      filteredEntries.map((entry) => {
+      (activeSftpBrowsePreferences.sortKey === "modifiedAt" ? entries : []).map((entry) => {
         const parsedTimestamp = entry.modifiedAt ? Date.parse(entry.modifiedAt) : 0;
         return [entry.path, Number.isFinite(parsedTimestamp) ? parsedTimestamp : 0] as const;
       })
     );
-    return [...filteredEntries].sort((left, right) => {
+    return [...entries].sort((left, right) => {
       const leftKindRank = left.kind === "directory" ? 0 : left.kind === "file" ? 1 : 2;
       const rightKindRank = right.kind === "directory" ? 0 : right.kind === "file" ? 1 : 2;
       if (leftKindRank !== rightKindRank) {
@@ -6041,7 +6026,15 @@ export function App() {
       }
       return SFTP_ENTRY_NAME_COLLATOR.compare(left.path, right.path);
     });
-  }, [activeSftpBrowsePreferences, sftpDirectory?.entries]);
+  }, [activeSftpBrowsePreferences.sortDirection, activeSftpBrowsePreferences.sortKey, sftpDirectory?.entries]);
+  const visibleSftpEntries = useMemo(() => {
+    const normalizedQuery = activeSftpBrowsePreferences.query.trim().toLocaleLowerCase();
+    return sortedSftpEntries.filter((entry) => {
+      if (activeSftpBrowsePreferences.typeFilter === "files" && entry.kind !== "file") return false;
+      if (activeSftpBrowsePreferences.typeFilter === "directories" && entry.kind !== "directory") return false;
+      return !normalizedQuery || (sftpSearchTextByPath.get(entry.path) ?? "").includes(normalizedQuery);
+    });
+  }, [activeSftpBrowsePreferences.query, activeSftpBrowsePreferences.typeFilter, sortedSftpEntries, sftpSearchTextByPath]);
   const handlePinnedMonitorChange = useCallback((monitor: PinnedMonitor) => {
     setPinnedMonitorSessionIds((previous) => {
       const next = new Set(previous);
@@ -8905,40 +8898,43 @@ export function App() {
     };
   }, [serverHealthAlertPreferences, serverHealthMetrics]);
 
-  const pendingSftpTransferEventsRef = useRef<(SftpTransferEvent & { batchId?: string })[]>([]);
+  // Progress is cumulative. Retain one latest event per transfer, including
+  // while hidden when no progress UI tick is scheduled.
+  const pendingSftpTransferEventsRef = useRef(new Map<string, SftpTransferEvent & { batchId?: string }>());
   const sftpTransferFlushHandleRef = useRef<number | null>(null);
   const lastSftpTransferStatusRef = useRef<Map<string, SftpTransferItem["status"]>>(new Map());
+  const sftpTransferContextRef = useRef(new Map<string, Pick<SftpTransferItem, "sessionId" | "batchId" | "message">>());
 
-  const appendTransferHistoryCandidate = useCallback((candidate: SftpTransferHistoryItem) => {
+  const appendTransferHistoryCandidates = useCallback((candidates: SftpTransferHistoryItem[]) => {
+    if (candidates.length === 0) return;
     setTransferHistory((prev) => {
-      const existingIndex = prev.findIndex((item) => item.key === candidate.key);
-      if (existingIndex < 0) {
-        return [candidate, ...prev]
-          .sort((left, right) => right.updatedAt - left.updatedAt)
-          .slice(0, MAX_SFTP_TRANSFER_HISTORY);
+      const byKey = new Map(prev.map((item) => [item.key, item]));
+      const addedKeys: string[] = [];
+      for (const candidate of candidates) {
+        const current = byKey.get(candidate.key);
+        if (current) {
+          byKey.set(candidate.key, { ...current, ...candidate, attemptCount: current.attemptCount + 1 });
+        } else {
+          byKey.set(candidate.key, candidate);
+          addedKeys.unshift(candidate.key);
+        }
       }
-      const next = [...prev];
-      const current = next[existingIndex];
-      next[existingIndex] = {
-        ...current,
-        ...candidate,
-        attemptCount: current.attemptCount + 1
-      };
-      next.sort((left, right) => right.updatedAt - left.updatedAt);
-      return next.slice(0, MAX_SFTP_TRANSFER_HISTORY);
+      return [...addedKeys.map((key) => byKey.get(key)!), ...prev.map((item) => byKey.get(item.key)!)]
+        .sort((left, right) => right.updatedAt - left.updatedAt)
+        .slice(0, MAX_SFTP_TRANSFER_HISTORY);
     });
   }, []);
 
   const flushSftpTransferEvents = useCallback(() => {
     if (sftpTransferFlushHandleRef.current !== null) {
-      cancelAnimationFrame(sftpTransferFlushHandleRef.current);
+      window.clearTimeout(sftpTransferFlushHandleRef.current);
       sftpTransferFlushHandleRef.current = null;
     }
-    const events = pendingSftpTransferEventsRef.current;
+    const events = [...pendingSftpTransferEventsRef.current.values()];
     if (events.length === 0) {
       return;
     }
-    pendingSftpTransferEventsRef.current = [];
+    pendingSftpTransferEventsRef.current.clear();
     const now = Date.now();
     const historyCandidates: SftpTransferHistoryItem[] = [];
     const buildHistoryCandidate = (item: SftpTransferItem): SftpTransferHistoryItem | null => {
@@ -8964,101 +8960,101 @@ export function App() {
         message: item.message?.trim() ? item.message.trim() : undefined
       };
     };
+    const updates: SftpTransferItem[] = events.map((event) => ({ ...event, createdAt: now, updatedAt: now }));
+    // Compute history outside React state updaters: React can defer/replay those
+    // updaters, so collecting side effects inside them can lose/duplicate history.
+    for (const item of updates) {
+      const candidate = buildHistoryCandidate(item);
+      if (candidate) historyCandidates.push(candidate);
+    }
     setSftpTransfers((prevState) => {
-      let working = prevState;
-      let mutated = false;
-      for (const event of events) {
-        const tabSessionId =
-          event.sessionId?.trim() ||
-          terminalTabsRef.current.find((tab) => tab.id === event.tabId)?.sessionId ||
-          "";
-        const nextItem: SftpTransferItem = {
-          ...event,
-          createdAt: now,
-          updatedAt: now
-        };
-        if (tabSessionId) {
-          nextItem.sessionId = tabSessionId;
-        }
-        if (event.batchId !== undefined) {
-          nextItem.batchId = event.batchId;
-        }
-        const existingIndex = working.findIndex(
-          (transfer) => transfer.transferId === event.transferId
-        );
-        if (existingIndex < 0) {
-          const candidate = buildHistoryCandidate(nextItem);
-          if (candidate) {
-            historyCandidates.push(candidate);
-          }
-          working = [nextItem, ...working].slice(0, 160);
-          mutated = true;
+      const byId = new Map(prevState.map((transfer) => [transfer.transferId, transfer]));
+      const addedIds: string[] = [];
+      for (const nextItem of updates) {
+        const current = byId.get(nextItem.transferId);
+        if (!current) {
+          byId.set(nextItem.transferId, nextItem);
+          addedIds.unshift(nextItem.transferId);
           continue;
         }
-        const next = [...working];
         const mergedItem: SftpTransferItem = {
-          ...next[existingIndex],
+          ...current,
           ...nextItem
         };
-        mergedItem.createdAt = next[existingIndex].createdAt ?? now;
-        if (event.batchId === undefined && next[existingIndex].batchId !== undefined) {
-          mergedItem.batchId = next[existingIndex].batchId;
+        mergedItem.createdAt = current.createdAt ?? now;
+        if (nextItem.batchId === undefined && current.batchId !== undefined) {
+          mergedItem.batchId = current.batchId;
         }
-        if (!mergedItem.sessionId && next[existingIndex].sessionId) {
-          mergedItem.sessionId = next[existingIndex].sessionId;
+        if (!mergedItem.sessionId && current.sessionId) {
+          mergedItem.sessionId = current.sessionId;
         }
-        const candidate = buildHistoryCandidate(mergedItem);
-        if (candidate) {
-          historyCandidates.push(candidate);
-        }
-        next[existingIndex] = mergedItem;
-        next.sort((left, right) => right.updatedAt - left.updatedAt);
-        working = next;
-        mutated = true;
+        byId.set(nextItem.transferId, mergedItem);
       }
-      return mutated ? working : prevState;
+      return [...addedIds.map((id) => byId.get(id)!), ...prevState.map((item) => byId.get(item.transferId)!)]
+        .sort((left, right) => right.updatedAt - left.updatedAt)
+        .slice(0, 160);
     });
-    for (const candidate of historyCandidates) {
-      appendTransferHistoryCandidate(candidate);
-    }
-  }, [appendTransferHistoryCandidate]);
+    appendTransferHistoryCandidates(historyCandidates);
+  }, [appendTransferHistoryCandidates]);
 
   const applySftpTransferEvent = useCallback(
     (event: SftpTransferEvent & { batchId?: string }) => {
-      pendingSftpTransferEventsRef.current.push(event);
+      const previousPending = pendingSftpTransferEventsRef.current.get(event.transferId);
+      const context = sftpTransferContextRef.current.get(event.transferId) ?? previousPending ??
+        sftpTransfersRef.current.find((item) => item.transferId === event.transferId);
+      const sessionId = event.sessionId?.trim() || context?.sessionId ||
+        terminalTabsRef.current.find((tab) => tab.id === event.tabId)?.sessionId;
+      const batchId = event.batchId ?? context?.batchId;
+      const message = "message" in event ? event.message : context?.message;
+      sftpTransferContextRef.current.set(event.transferId, { sessionId, batchId, message });
+      pendingSftpTransferEventsRef.current.set(event.transferId, {
+        ...previousPending, ...event, sessionId, batchId, message
+      });
       const previousStatus = lastSftpTransferStatusRef.current.get(event.transferId);
       const isTerminal = isTerminalTransferStatus(event.status);
       const statusChanged = previousStatus !== undefined && previousStatus !== event.status;
       if (isTerminal) {
         lastSftpTransferStatusRef.current.delete(event.transferId);
+        sftpTransferContextRef.current.delete(event.transferId);
       } else {
         lastSftpTransferStatusRef.current.set(event.transferId, event.status);
       }
       // Flush immediately for status transitions and terminal states so the
-      // transfer history and UI status changes are never delayed. Coalesce the
-      // far more frequent intermediate progress updates into one frame.
+      // transfer history and UI status changes are never delayed. Intermediate
+      // byte progress only needs a 100 ms UI tick, not a full App render on
+      // each display frame. Actual transfer I/O is not throttled.
       if (isTerminal || statusChanged) {
         flushSftpTransferEvents();
         return;
       }
-      if (sftpTransferFlushHandleRef.current === null) {
-        sftpTransferFlushHandleRef.current = requestAnimationFrame(() => {
+      if (!document.hidden && sftpTransferFlushHandleRef.current === null) {
+        sftpTransferFlushHandleRef.current = window.setTimeout(() => {
           sftpTransferFlushHandleRef.current = null;
           flushSftpTransferEvents();
-        });
+        }, 100);
       }
     },
     [flushSftpTransferEvents]
   );
 
   useEffect(() => {
-    return () => {
-      if (sftpTransferFlushHandleRef.current !== null) {
-        cancelAnimationFrame(sftpTransferFlushHandleRef.current);
+    const onVisibilityChange = () => {
+      if (!document.hidden) {
+        flushSftpTransferEvents();
+      } else if (sftpTransferFlushHandleRef.current !== null) {
+        window.clearTimeout(sftpTransferFlushHandleRef.current);
         sftpTransferFlushHandleRef.current = null;
       }
     };
-  }, []);
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    return () => {
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+      if (sftpTransferFlushHandleRef.current !== null) {
+        window.clearTimeout(sftpTransferFlushHandleRef.current);
+        sftpTransferFlushHandleRef.current = null;
+      }
+    };
+  }, [flushSftpTransferEvents]);
 
   const resetEnsuredRemoteDirectoryCacheForTab = useCallback((tabId: string) => {
     ensuredRemoteDirectoriesRef.current.delete(tabId);
@@ -19585,6 +19581,33 @@ export function App() {
     })
   );
 
+  const formatSftpMtimeForCurrentLanguage = useCallback(
+    (isoString?: string) => formatSftpMtimeForLs(isoString, appLanguage), [appLanguage]
+  );
+  const openConnectionSettingsFromSessions = useCallback(() => openSettingsPanel("connection"), [openSettingsPanel]);
+  const sessionWorkspaceProfile = useMemo(() => workspaceProfilePreferences.profileId !== "none"
+    ? { id: workspaceProfilePreferences.profileId, shortLabel: selectedWorkspaceProfile.shortLabel }
+    : null, [workspaceProfilePreferences.profileId, selectedWorkspaceProfile.shortLabel]);
+  const terminalHasSavedSessions = sessions.length > 0;
+  const terminalEmptyStateAction = useMemo(() => {
+    if (uiThemeId !== "industrial" && uiThemeId !== "saber") return undefined;
+    return {
+      hint: terminalHasSavedSessions ? "Choose a session from the right panel to start." : "Create a session to start your first terminal.",
+      label: terminalHasSavedSessions ? "Choose Session" : "Create Session",
+      onClick: () => {
+        if (!terminalHasSavedSessions) {
+          openCreateModal(activeSessionGroup?.groupName ?? "");
+          return;
+        }
+        window.requestAnimationFrame(() => {
+          const input = document.querySelector<HTMLInputElement>('[data-testid="cockpit-sessions"] .session-filter-input');
+          input?.focus();
+          input?.select();
+        });
+      }
+    };
+  }, [uiThemeId, terminalHasSavedSessions, openCreateModal, activeSessionGroup?.groupName]);
+
   const workbenchRootFrameProps = buildWorkbenchCompositeProps({
     appShell: buildWorkbenchAppShellArgs({
       appInlineHintPanelProps,
@@ -19663,7 +19686,7 @@ export function App() {
       openFirstRunSecurityNotes,
       openSessionBlankContextMenu,
       openSessionContextMenu,
-      openSettingsPanelConnection: () => openSettingsPanel("connection"),
+      openSettingsPanelConnection: openConnectionSettingsFromSessions,
       openTerminalTab,
       selectedGroupKeySet,
       selectedSession,
@@ -19679,19 +19702,13 @@ export function App() {
       setSessionFavoritesOnly,
       setSessionFilterQuery,
       totalSessionCount: sessions.length,
-      workspaceProfile:
-        workspaceProfilePreferences.profileId !== "none"
-          ? {
-              id: workspaceProfilePreferences.profileId,
-              shortLabel: selectedWorkspaceProfile.shortLabel
-            }
-          : null
+      workspaceProfile: sessionWorkspaceProfile
     }),
     sftpExplorer: buildSftpExplorerArgs({
       activeTerminalTab,
       formatExactByteCount,
       formatSftpLinksForLs,
-      formatSftpMtimeForLs: (isoString) => formatSftpMtimeForLs(isoString, appLanguage),
+      formatSftpMtimeForLs: formatSftpMtimeForCurrentLanguage,
       formatSftpSizeForLs,
       formatTransferBytes,
       loadSftpDirectory,
@@ -19742,29 +19759,8 @@ export function App() {
         activeTabId,
         connectionPreferences,
         dangerousCommandGuardPreferences,
-        emptyStateAction:
-          uiThemeId === "industrial" || uiThemeId === "saber"
-            ? {
-                hint:
-                  sessions.length === 0
-                    ? "Create a session to start your first terminal."
-                    : "Choose a session from the right panel to start.",
-                label: sessions.length === 0 ? "Create Session" : "Choose Session",
-                onClick: () => {
-                  if (sessions.length === 0) {
-                    openCreateModal(activeSessionGroup?.groupName ?? "");
-                    return;
-                  }
-                  window.requestAnimationFrame(() => {
-                    const filterInput = document.querySelector<HTMLInputElement>(
-                      '[data-testid="cockpit-sessions"] .session-filter-input'
-                    );
-                    filterInput?.focus();
-                    filterInput?.select();
-                  });
-                }
-              }
-            : undefined,
+        persistCommandHistoryLocally: false,
+        emptyStateAction: terminalEmptyStateAction,
         editorFocusCursorId: terminalEditorFocusPreferences.cursorId,
         editorFocusFontId: terminalEditorFocusPreferences.fontId,
         editorFocusModeEnabled:

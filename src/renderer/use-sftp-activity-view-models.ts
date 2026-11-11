@@ -123,14 +123,20 @@ interface UseSftpActivityViewModelsArgs<
 }
 
 function countTransferStatuses<TTransfer extends SftpTransferLike>(transfers: TTransfer[]) {
-  return {
+  const counts = {
     total: transfers.length,
-    queued: transfers.filter((transfer) => transfer.status === "queued").length,
-    running: transfers.filter((transfer) => transfer.status === "running").length,
-    completed: transfers.filter((transfer) => transfer.status === "completed").length,
-    failed: transfers.filter((transfer) => transfer.status === "failed").length,
-    canceled: transfers.filter((transfer) => transfer.status === "canceled").length
+    queued: 0, running: 0, completed: 0, failed: 0, canceled: 0
   };
+  for (const transfer of transfers) {
+    switch (transfer.status) {
+      case "queued": counts.queued += 1; break;
+      case "running": counts.running += 1; break;
+      case "completed": counts.completed += 1; break;
+      case "failed": counts.failed += 1; break;
+      case "canceled": counts.canceled += 1; break;
+    }
+  }
+  return counts;
 }
 
 function getTransferDisplayPriority(status: SftpTransferEvent["status"]): number {

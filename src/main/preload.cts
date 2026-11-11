@@ -264,6 +264,11 @@ const api = {
       ipcRenderer.invoke("terminal:connect", tabId, sessionId, dimensions) as Promise<void>,
     write: (tabId: string, data: string) =>
       ipcRenderer.invoke("terminal:write", tabId, data) as Promise<void>,
+    // Keystrokes preserve IPC order without a request/reply for every key.
+    // Failed writes are reported asynchronously as terminal input-error events.
+    sendInput: (tabId: string, data: string) => {
+      ipcRenderer.send("terminal:input", tabId, data);
+    },
     respondHostKeyPrompt: (tabId: string, promptId: string, decision: "trust" | "replace" | "reject") =>
       ipcRenderer.invoke("terminal:respondHostKeyPrompt", tabId, promptId, decision) as Promise<void>,
     respondKeyboardInteractivePrompt: (tabId: string, promptId: string, responses: string[]) =>

@@ -651,7 +651,8 @@ html[data-ui-theme="saber"] .app-window-chrome__button { flex: 1; width: auto; h
   .saber-companion__aura { animation: none; }
 }
 .saber-companion__image,
-.saber-companion__canvas {
+.saber-companion__canvas,
+.saber-companion__silhouette {
   position: absolute;
   z-index: 1;
   bottom: 0;
@@ -661,9 +662,19 @@ html[data-ui-theme="saber"] .app-window-chrome__button { flex: 1; width: auto; h
   max-width: none;
   user-select: none;
   -webkit-user-drag: none;
-  /* Trace the actual moving silhouette, rather than tinting the face/armor. */
-  filter: drop-shadow(0 0 calc(5 * var(--saber-unit)) rgba(255, 255, 255, .38))
-    drop-shadow(0 0 calc(14 * var(--saber-unit)) rgba(255, 255, 255, .22));
+}
+/* Cache the soft silhouette separately. Filtering the changing WebGL canvas
+ * twice rebuilt two full-height shadow surfaces on every animation frame. */
+.saber-companion__silhouette {
+  z-index: 0;
+  width: calc(622 * var(--saber-unit));
+  background: rgba(255, 255, 255, .35);
+  mask-image: url("../assets/saber/saber-idle.png");
+  mask-size: auto 100%;
+  mask-position: right bottom;
+  mask-repeat: no-repeat;
+  filter: blur(calc(9 * var(--saber-unit)));
+  transform: translateZ(0);
 }
 /* Match the canvas crop in static/fallback mode without clipping visible cloth. */
 .saber-companion__image { width: calc(1606 * var(--saber-unit)); clip-path: inset(0 0 0 61.2702366127%); }

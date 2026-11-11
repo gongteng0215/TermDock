@@ -81,7 +81,36 @@ export interface BuildSessionsInspectorSectionPropsArgs {
     | null;
 }
 
-export function buildSessionsInspectorSectionProps({
+// View builders format every visible row and create its action callbacks.
+// Keep the latest complete input per source list; unrelated transfer progress
+// can reuse that output. Weak keys let abandoned directory/session lists go.
+// Every input is compared, including functions; no stale-action exemptions.
+function memoizePanelBuilder<TArgs extends object, TResult>(
+  getList: (args: TArgs) => object,
+  build: (args: TArgs) => TResult
+): (args: TArgs) => TResult {
+  const cache = new WeakMap<object, { args: TArgs; result: TResult }>();
+  return (args) => {
+    const list = getList(args);
+    const previous = cache.get(list);
+    if (previous) {
+      const keys = Object.keys(args) as (keyof TArgs)[];
+      if (keys.length === Object.keys(previous.args).length && keys.every((key) => Object.is(args[key], previous.args[key]))) {
+        return previous.result;
+      }
+    }
+    const result = build(args);
+    cache.set(list, { args, result });
+    return result;
+  };
+}
+
+export const buildSessionsInspectorSectionProps = memoizePanelBuilder(
+  (args: BuildSessionsInspectorSectionPropsArgs) => args.sessions,
+  buildSessionsInspectorSectionPropsUncached
+);
+
+function buildSessionsInspectorSectionPropsUncached({
   activeGroupSessions,
   activeSessionGroup,
   activeSessionId,
@@ -300,7 +329,12 @@ export interface BuildSftpExplorerSectionPropsArgs {
   toggleSftpToolbarMenu: ComponentProps<typeof SftpExplorerSection>["onActionsMenu"];
 }
 
-export function buildSftpExplorerSectionProps({
+export const buildSftpExplorerSectionProps = memoizePanelBuilder(
+  (args: BuildSftpExplorerSectionPropsArgs) => args.visibleSftpEntries,
+  buildSftpExplorerSectionPropsUncached
+);
+
+function buildSftpExplorerSectionPropsUncached({
   activeTerminalTab,
   formatExactByteCount,
   formatSftpLinksForLs,

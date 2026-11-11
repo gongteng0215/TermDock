@@ -5,6 +5,33 @@ import type { ServerHealthSnapshot, ServerProcessSnapshot } from "../shared/term
 const SERVER_HEALTH_POLL_INTERVAL_MS = 5000;
 const SERVER_PROCESS_POLL_INTERVAL_MS = 10000;
 
+// UI telemetry needs no background timer while the app is hidden. Keep the
+// displayed snapshot and refresh once on return; transfer/task monitors are
+// independent and continue to run normally.
+function startVisiblePolling(refresh: () => void, intervalMs: number): () => void {
+  let timer: number | null = null;
+  const stop = () => {
+    if (timer !== null) window.clearInterval(timer);
+    timer = null;
+  };
+  const tick = () => { if (!document.hidden) refresh(); };
+  const start = () => {
+    if (!document.hidden) timer = window.setInterval(tick, intervalMs);
+  };
+  const onVisibilityChange = () => {
+    stop();
+    if (document.hidden) return;
+    tick();
+    start();
+  };
+  start();
+  document.addEventListener("visibilitychange", onVisibilityChange);
+  return () => {
+    stop();
+    document.removeEventListener("visibilitychange", onVisibilityChange);
+  };
+}
+
 type TerminalBridge = Window["termdock"]["terminal"];
 
 export interface ServerHealthDerivedMetrics {
@@ -249,6 +276,7 @@ export function useServerHealthMonitor({
         return;
       }
       const isSilent = options?.silent === true;
+      if (isSilent && document.hidden) return;
       if (serverHealthRequestInFlightTabsRef.current.has(targetTabId)) {
         return;
       }
@@ -270,6 +298,9 @@ export function useServerHealthMonitor({
       serverHealthRequestInFlightTabsRef.current.add(targetTabId);
       setServerHealthByTab((prev) => {
         const previous = prev[targetTabId];
+        // A background refresh with usable data should not redraw the whole
+        // workbench once just to toggle a loading indicator, then again for data.
+        if (isSilent && previous?.snapshot) return prev;
         return {
           ...prev,
           [targetTabId]: {
@@ -350,6 +381,7 @@ export function useServerHealthMonitor({
         return;
       }
       const isSilent = options?.silent === true;
+      if (isSilent && document.hidden) return;
       if (serverProcessRequestInFlightTabsRef.current.has(targetTabId)) {
         return;
       }
@@ -370,6 +402,7 @@ export function useServerHealthMonitor({
       serverProcessRequestInFlightTabsRef.current.add(targetTabId);
       setServerProcessByTab((prev) => {
         const previous = prev[targetTabId];
+        if (isSilent && previous?.snapshot) return prev;
         return {
           ...prev,
           [targetTabId]: {
@@ -456,7 +489,7 @@ export function useServerHealthMonitor({
     if (!activeTabId || !terminalApi) {
       return;
     }
-    const timer = window.setInterval(() => {
+    return startVisiblePolling(() => {
       if (!connectedTabIdsRef.current.has(activeTabId)) {
         return;
       }
@@ -465,16 +498,13 @@ export function useServerHealthMonitor({
         silent: true
       });
     }, SERVER_HEALTH_POLL_INTERVAL_MS);
-    return () => {
-      window.clearInterval(timer);
-    };
   }, [activeTabId, connectedTabIdsRef, refreshServerHealth, terminalApi]);
 
   useEffect(() => {
     if (!isServerHealthDetailOpen || !activeTabId || !terminalApi) {
       return;
     }
-    const timer = window.setInterval(() => {
+    return startVisiblePolling(() => {
       if (!connectedTabIdsRef.current.has(activeTabId)) {
         return;
       }
@@ -483,9 +513,6 @@ export function useServerHealthMonitor({
         silent: true
       });
     }, SERVER_PROCESS_POLL_INTERVAL_MS);
-    return () => {
-      window.clearInterval(timer);
-    };
   }, [
     activeTabId,
     connectedTabIdsRef,

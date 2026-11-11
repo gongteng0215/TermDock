@@ -169,6 +169,7 @@ export function SaberCompanion({ status }: { status?: ReactNode }) {
     <aside className="saber-companion" aria-label="Saber" data-motion-state={motionState}>
       <div className="saber-companion__art" aria-hidden="true">
         {!artworkFailed ? <div className="saber-companion__aura" /> : null}
+        {!artworkFailed ? <div className="saber-companion__silhouette" /> : null}
         {!artworkFailed ? (
           <img
             alt=""

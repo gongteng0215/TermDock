@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { createContext, memo, useCallback, useContext, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 
 import {
   getSaberWallpaper, isSaberWallpaperId, normalizeSaberWallpaperPreferences,
@@ -128,7 +128,9 @@ export function SaberWallpaperProvider({ enabled, language, children }: {
     return () => image.removeAttribute("src");
   }, [enabled, visible, preferences.automatic, preferences.rotationOrder, backdrop.current]);
 
-  const value: WallpaperContextValue = {
+  // Health/transfer updates in the parent must not notify every scenery
+  // consumer when none of the actual appearance state has changed.
+  const value = useMemo<WallpaperContextValue>(() => ({
     enabled, zh: language === "zh-CN", preferences, backdrop, loading, failed,
     step,
     select: (id) => {
@@ -140,7 +142,7 @@ export function SaberWallpaperProvider({ enabled, language, children }: {
     update: (patch) => setPreferences((previous) => normalizeSaberWallpaperPreferences({ ...previous, ...patch })),
     reset: () => setPreferences({ ...DEFAULT_SABER_WALLPAPER_PREFERENCES }),
     retry: () => setRetryKey((key) => key + 1)
-  };
+  }), [enabled, language, preferences, backdrop, loading, failed, step]);
   return <WallpaperContext.Provider value={value}>{children}</WallpaperContext.Provider>;
 }
 
@@ -157,7 +159,7 @@ export function SaberAppearanceSurface({ activePanel, children }: { activePanel:
   return <div className="cockpit-shell" data-active-panel={activePanel} style={style}>{children}</div>;
 }
 
-export function SaberWallpaperBackdrop() {
+export const SaberWallpaperBackdrop = memo(function SaberWallpaperBackdrop() {
   const state = useContext(WallpaperContext);
   if (!state?.enabled) return null;
   const { current, previous, transitionMs } = state.backdrop;
@@ -167,4 +169,4 @@ export function SaberWallpaperBackdrop() {
       {current ? <img key={current.id} className={`saber-wallpaper__image${previous ? " is-entering" : ""}`} alt="" draggable={false} src={current.src} /> : null}
     </div>
   );
-}
+});

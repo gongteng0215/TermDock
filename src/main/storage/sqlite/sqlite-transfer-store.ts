@@ -59,9 +59,13 @@ export class SqliteTransferStore {
   private readonly db: Database.Database;
   private readonly insertHistory: Database.Statement;
   private readonly insertPending: Database.Statement;
+  private readonly historyRows: Database.Statement;
+  private readonly deleteHistoryEntry: Database.Statement;
 
   constructor(db: Database.Database) {
     this.db = db;
+    this.historyRows = this.db.prepare("SELECT * FROM transfer_history ORDER BY updated_at DESC");
+    this.deleteHistoryEntry = this.db.prepare("DELETE FROM transfer_history WHERE entry_key = ?");
     this.insertHistory = this.db.prepare(`
 INSERT INTO transfer_history (
   entry_key, session_id, direction, status, name, local_path, remote_path,
@@ -79,9 +83,7 @@ INSERT INTO transfer_pending_restore (
   }
 
   listHistory(): PersistedTransferHistoryItem[] {
-    const rows = this.db
-      .prepare("SELECT * FROM transfer_history ORDER BY updated_at DESC")
-      .all() as TransferHistoryRow[];
+    const rows = this.historyRows.all() as TransferHistoryRow[];
     return rows.map(rowToHistoryItem);
   }
 
@@ -94,8 +96,24 @@ INSERT INTO transfer_pending_restore (
 
   replaceHistory(items: PersistedTransferHistoryItem[]): void {
     const replace = this.db.transaction((next: PersistedTransferHistoryItem[]) => {
-      this.db.prepare("DELETE FROM transfer_history").run();
+      if (next.length === 0) {
+        this.db.prepare("DELETE FROM transfer_history").run();
+        return;
+      }
+      // Preserve the full-snapshot API and immediate transaction, but avoid
+      // deleting/reinserting every unchanged row after each small file finishes.
+      // Read inside the transaction instead of caching data across writers.
+      const existing = new Map((this.historyRows.all() as TransferHistoryRow[]).map((row) => [row.entry_key, row]));
+      const seen = new Set<string>();
       for (const item of next) {
+        if (seen.has(item.key)) throw new Error("Duplicate transfer history key.");
+        seen.add(item.key);
+        const row = existing.get(item.key);
+        if (row && row.session_id === item.sessionId && row.direction === item.direction &&
+          row.status === item.status && row.name === item.name && row.local_path === item.localPath &&
+          row.remote_path === item.remotePath && row.updated_at === item.updatedAt &&
+          row.attempt_count === item.attemptCount && row.message === (item.message ?? null)) continue;
+        if (row) this.deleteHistoryEntry.run(item.key);
         this.insertHistory.run({
           entry_key: item.key,
           session_id: item.sessionId,
@@ -109,8 +127,13 @@ INSERT INTO transfer_pending_restore (
           message: item.message ?? null
         });
       }
+      for (const key of existing.keys()) {
+        if (!seen.has(key)) this.deleteHistoryEntry.run(key);
+      }
     });
-    replace(items);
+    // Acquire the write reservation before reading the diff, as the original
+    // delete-first transaction did, avoiding read-to-write upgrade contention.
+    replace.immediate(items);
   }
 
   listPendingRestore(): PersistedTransferPendingRestoreItem[] {

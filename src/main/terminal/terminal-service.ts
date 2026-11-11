@@ -371,6 +371,8 @@ export class TerminalService {
     this.attachKeyboardInteractiveHandler(client, tabId, sender);
 
     client.on("ready", () => {
+      // Interactive keys should not wait for TCP small-packet aggregation.
+      client.setNoDelay(true);
       if (this.connections.get(tabId) !== connection || connection.closed) {
         return;
       }
@@ -609,10 +611,13 @@ export class TerminalService {
     });
   }
 
-  async write(tabId: string, data: string): Promise<void> {
+  async write(tabId: string, data: string, sender?: WebContents): Promise<void> {
     const connection = this.connections.get(tabId);
     if (!connection || connection.closed) {
       return;
+    }
+    if (sender && connection.sender !== sender) {
+      throw new Error("Terminal input belongs to a different window.");
     }
     if (connection.mode === "ssh2") {
       connection.shell?.write(data);
@@ -3415,6 +3420,8 @@ export class TerminalService {
     }
     return new Promise<Client>((resolve, reject) => {
       const onReady = () => {
+        // A jump host's TCP socket also carries interactive input.
+        client.setNoDelay(true);
         cleanup();
         resolve(client);
       };
