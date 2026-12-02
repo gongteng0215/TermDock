@@ -171,6 +171,8 @@ export type TerminalEvent =
       tabId: string;
       type: "output";
       data: string;
+      outputGeneration?: string;
+      outputSequence?: number;
     }
   | {
       tabId: string;

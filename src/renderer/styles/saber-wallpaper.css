@@ -18,8 +18,13 @@ html[data-ui-theme="saber"] .cockpit-scene { z-index: 1; }
   height: 100%;
   object-fit: cover;
   object-position: center;
-  filter: brightness(var(--saber-wallpaper-brightness, 1)) blur(var(--saber-wallpaper-blur, 0px));
+  /* Brightness and blur are baked once in the worker, not live CSS filters. */
   -webkit-user-drag: none;
+}
+.saber-wallpaper__glass {
+  position: absolute;
+  inset: 0;
+  clip-path: inset(100%);
 }
 .saber-wallpaper__image.is-entering { animation: saber-wallpaper-enter var(--saber-wallpaper-fade-duration, 2s) ease-in-out both; }
 @keyframes saber-wallpaper-enter { from { opacity: 0; } to { opacity: 1; } }
@@ -29,14 +34,14 @@ html[data-ui-theme="saber"] .cockpit-scene { z-index: 1; }
 html[data-ui-theme="saber"] :is(.cockpit-module, .cockpit-transfer) {
   background-color: rgba(7, 18, 38, var(--saber-sidebar-opacity, .44)) !important;
   background-image: none !important;
-  backdrop-filter: blur(var(--saber-glass-blur, 1.5px)) !important;
-  -webkit-backdrop-filter: blur(var(--saber-glass-blur, 1.5px)) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
 }
 html[data-ui-theme="saber"] .cockpit-terminal {
   background-color: rgba(4, 12, 27, var(--saber-terminal-opacity, .56)) !important;
   background-image: none !important;
-  backdrop-filter: blur(var(--saber-glass-blur, 1.5px)) !important;
-  -webkit-backdrop-filter: blur(var(--saber-glass-blur, 1.5px)) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
 }
 html[data-ui-theme="saber"] .cockpit-module__body > :is(.panel__section, section),
 html[data-ui-theme="saber"] .cockpit-module :is(.panel, .panel__section, .workbench-section),

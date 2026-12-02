@@ -1,5 +1,6 @@
 import type { Client, ClientChannel } from "ssh2";
 import { StringDecoder } from "node:string_decoder";
+import { activityQueryBudget } from "./activity-query-budget.js";
 
 import type { TerminalActivity } from "../../shared/terminal.js";
 
@@ -95,6 +96,9 @@ function readActivity(output: string): TerminalActivity {
 }
 
 export class TerminalActivityMonitor {
+  private readonly lifetime = new AbortController();
+  private polling = false;
+  private urgent = false;
   private stopped = false;
   private timer: ReturnType<typeof setTimeout> | null = null;
   private cancelQuery: (() => void) | null = null;
@@ -109,21 +113,40 @@ export class TerminalActivityMonitor {
   start(): void {
     if (!this.stopped && !this.timer && !this.cancelQuery) void this.poll();
   }
+  refreshSoon(): void {
+    if (this.stopped || !this.isCurrent()) return;
+    // A short command may finish between probes without ever reporting busy.
+    // Re-emit its independently observed state after input, even if still idle.
+    this.lastActivity = null;
+    this.urgent = true;
+    if (this.polling) return;
+    if (this.timer) clearTimeout(this.timer);
+    this.timer = setTimeout(() => { this.timer = null; void this.poll(); }, 150);
+  }
 
   stop(): void {
     this.stopped = true;
+    this.lifetime.abort();
     if (this.timer) clearTimeout(this.timer);
     this.timer = null;
     this.cancelQuery?.();
   }
 
   private async poll(): Promise<void> {
-    if (this.stopped || !this.isCurrent()) return;
+    if (this.stopped || !this.isCurrent() || this.polling) return;
+    this.polling = true;
+    this.urgent = false;
     let activity: TerminalActivity;
+    let release: (() => void) | undefined;
     try {
+      release = await activityQueryBudget.acquire(this.lifetime.signal);
+      if (this.stopped || !this.isCurrent()) return;
       activity = readActivity(await this.query());
     } catch {
       activity = { status: "unknown" };
+    } finally {
+      release?.();
+      this.polling = false;
     }
     if (this.stopped || !this.isCurrent()) return;
     if (this.lastActivity?.status !== activity.status || this.lastActivity?.command !== activity.command) {
@@ -133,7 +156,7 @@ export class TerminalActivityMonitor {
     this.timer = setTimeout(() => {
       this.timer = null;
       void this.poll();
-    }, activity.status === "unknown" ? RETRY_INTERVAL_MS : POLL_INTERVAL_MS);
+    }, this.urgent ? 150 : (activity.status === "unknown" ? RETRY_INTERVAL_MS : activity.status === "idle" ? 6_000 : POLL_INTERVAL_MS) + Math.floor(Math.random() * 300));
   }
 
   private query(): Promise<string> {

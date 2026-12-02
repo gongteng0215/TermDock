@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from "react";
+import { useTransferProgressLabels, type TransferProgressSource } from "../transfer-progress-source";
 
 import type { AppLanguage, TransferDockLabels, WorkbenchTopbarLabels } from "../i18n";
 import { beginWindowDrag } from "../window-drag";
@@ -23,6 +24,7 @@ interface TransferDockNoticeView {
 }
 
 interface TransferDockItemView {
+  liveProgress?: TransferProgressSource;
   transferId: string;
   direction: "upload" | "download";
   name: string;
@@ -329,43 +331,47 @@ function TransferDockPanel({
       ) : null}
       {panel.transfers.length > 0 ? (
         <ul className="sftp-transfer-list transfer-dock__list">
-          {panel.transfers.map((transfer) => (
-            <li
-              aria-label={
-                transfer.timeLabel
-                  ? `${transfer.name}, ${transfer.progressLabel}, ${transfer.timeLabel}`
-                  : `${transfer.name}, ${transfer.progressLabel}`
-              }
-              className={`sftp-transfer sftp-transfer--${transfer.status}`}
-              key={transfer.transferId}
-              title={transfer.timeLabel ? `${transfer.name} — ${transfer.timeLabel}` : transfer.name}
-            >
-              <span className="sftp-transfer__icon">
-                <UiIcon name={transfer.direction} />
-              </span>
-              <span className="sftp-transfer__meta">
-                <span className="sftp-transfer__name">{transfer.name}</span>
-                {transfer.timeLabel ? <span className="sftp-transfer__time">{transfer.timeLabel}</span> : null}
-              </span>
-              <span className="sftp-transfer__progress">{transfer.progressLabel}</span>
-              {transfer.canCancel ? (
-                <button
-                  aria-label={labels.cancelTransfer(transfer.direction)}
-                  className="icon-button sftp-transfer__cancel"
-                  onClick={transfer.onCancel}
-                  title={labels.cancelTransfer(transfer.direction)}
-                  type="button"
-                >
-                  <UiIcon name="close" />
-                </button>
-              ) : null}
-            </li>
-          ))}
+          {panel.transfers.map((transfer) => <TransferDockRow key={transfer.transferId} transfer={transfer} labels={labels} />)}
         </ul>
       ) : (
         <p className="hint transfer-dock__empty">{panel.emptyLabel}</p>
       )}
     </section>
+  );
+}
+
+function TransferDockRow({ transfer: view, labels }: {
+  transfer: TransferDockItemView;
+  labels: TransferDockLabels;
+}) {
+  const liveLabels = useTransferProgressLabels(view);
+  const transfer = { ...view, ...liveLabels };
+  return (
+    <li
+      aria-label={transfer.timeLabel
+        ? `${transfer.name}, ${transfer.progressLabel}, ${transfer.timeLabel}`
+        : `${transfer.name}, ${transfer.progressLabel}`}
+      className={`sftp-transfer sftp-transfer--${transfer.status}`}
+      title={transfer.timeLabel ? `${transfer.name} — ${transfer.timeLabel}` : transfer.name}
+    >
+      <span className="sftp-transfer__icon"><UiIcon name={transfer.direction} /></span>
+      <span className="sftp-transfer__meta">
+        <span className="sftp-transfer__name">{transfer.name}</span>
+        {transfer.timeLabel ? <span className="sftp-transfer__time">{transfer.timeLabel}</span> : null}
+      </span>
+      <span className="sftp-transfer__progress">{transfer.progressLabel}</span>
+      {transfer.canCancel ? (
+        <button
+          aria-label={labels.cancelTransfer(transfer.direction)}
+          className="icon-button sftp-transfer__cancel"
+          onClick={transfer.onCancel}
+          title={labels.cancelTransfer(transfer.direction)}
+          type="button"
+        >
+          <UiIcon name="close" />
+        </button>
+      ) : null}
+    </li>
   );
 }
 

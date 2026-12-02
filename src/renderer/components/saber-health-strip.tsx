@@ -14,7 +14,7 @@ function HealthMetric({ label, value, percent, alert, resource }: {
 }) {
   return (
     <span className={`saber-health-strip__metric${alert ? " is-alert" : ""}`} data-resource={resource}>
-      <span>{label}<strong>{value}</strong></span>
+      <span>{label}<strong title={value}>{value}</strong></span>
       <span
         className="saber-health-strip__track"
         style={{ "--saber-health-pct": `${percent === undefined || !Number.isFinite(percent) ? 0 : Math.max(0, Math.min(100, percent))}%` } as CSSProperties}
@@ -38,7 +38,7 @@ export function SaberHealthStrip({ health, disabled, onOpenDetails }: {
   const percentLabel = (value: number | undefined) =>
     value !== undefined && Number.isFinite(value) ? health.formatPercent(value) : "—";
   const gpuLabel = !gpu && snapshot
-    ? snapshot.gpuStatus === "error" ? "采集失败" : "不可用"
+    ? snapshot.gpuStatus === "error" ? "Error" : "Unavailable"
     : percentLabel(gpuPercent);
   const vramLabel = gpu?.memoryUsedBytes !== undefined && gpu.memoryTotalBytes !== undefined
     ? `${health.formatTransferBytes(gpu.memoryUsedBytes)} / ${health.formatTransferBytes(gpu.memoryTotalBytes)}`
@@ -46,14 +46,14 @@ export function SaberHealthStrip({ health, disabled, onOpenDetails }: {
 
   return (
     <button
-      aria-label="查看服务器健康详情"
+      aria-label="Open server health details"
       className="saber-health-strip"
       disabled={disabled}
       onClick={onOpenDetails}
-      title={health.serverHealthError || (snapshot?.gpus?.length ? snapshot.gpus.map(item => item.name).join(" · ") : "服务器健康详情")}
+      title={health.serverHealthError || (snapshot?.gpus?.length ? snapshot.gpus.map(item => item.name).join(" · ") : "Server health details")}
       type="button"
     >
-      <span className="saber-health-strip__label"><Activity aria-hidden="true" size={18} /><span>{health.loading && !snapshot ? "采集中" : "SERVER HEALTH"}</span></span>
+      <span className="saber-health-strip__label"><Activity aria-hidden="true" size={16} /><span>{health.loading && !snapshot ? "Loading…" : "HEALTH"}</span></span>
       <HealthMetric resource="cpu" alert={health.alertStatus.cpuHigh} label="CPU" percent={metrics?.cpuUsagePercent} value={percentLabel(metrics?.cpuUsagePercent)} />
       <HealthMetric resource="memory" alert={health.alertStatus.memoryHigh} label="Memory" percent={metrics?.memoryUsagePercent} value={percentLabel(metrics?.memoryUsagePercent)} />
       <HealthMetric resource="gpu" label={snapshot?.gpus && snapshot.gpus.length > 1 ? `GPU ${gpu?.index ?? 0}` : "GPU"} percent={gpuPercent} value={gpuLabel} />

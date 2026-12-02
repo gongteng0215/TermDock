@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { trendSampleIndices, trendStatusBuckets } from "../trend-sampling";
 
 import type { FleetHealthOverviewItem, HealthIncident, HealthIncidentEvent, HealthObservation, HealthTrendPoint, HealthTrendRange, PinnedMonitor, Runbook, RunbookRun, SyncPlan, SyncProfile, SyncRun, TrustedHostKey, WorkspaceImportStrategy } from "../../shared/operations";
 import type { SessionEnvironment, SessionRecord, SessionUpdateInput } from "../../shared/session";
@@ -140,7 +141,19 @@ function trendSegments(
 ): string[] {
   const segments: string[] = [];
   let current: string[] = [];
-  points.forEach((point, index) => {
+  let previousIndex = -1;
+  trendSampleIndices(points, read, (point) => omitDegraded && point.unhealthySamples > 0).forEach((index) => {
+    const point = points[index];
+    if (omitDegraded) {
+      for (let probe = previousIndex + 1; probe <= index; probe += 1) {
+        if (points[probe].unhealthySamples > 0) {
+          if (current.length > 1) segments.push(current.join(" "));
+          current = [];
+          break;
+        }
+      }
+    }
+    previousIndex = index;
     if (omitDegraded && point.unhealthySamples > 0) {
       if (current.length > 1) segments.push(current.join(" "));
       current = [];
@@ -278,7 +291,7 @@ function HealthTrendDashboard({
         <TrendMiniCard className="fleet-trend-mini--network" label="Network RX / TX" maximum={networkMaximum} points={points} series={[{ className: "fleet-trend__network-rx", read: (point) => point.networkRxBytesPerSecond ?? 0 }, { className: "fleet-trend__network-tx", read: (point) => point.networkTxBytesPerSecond ?? 0 }]} value={`${formatTrendRate(latest.networkRxBytesPerSecond ?? 0)} / ${formatTrendRate(latest.networkTxBytesPerSecond ?? 0)}`} />
         <TrendMiniCard className="fleet-trend-mini--services" label="Failed services" maximum={serviceMaximum} points={points} series={[{ className: "fleet-trend__services", read: (point) => point.failedServices }]} value={`${latest.failedServices} current · ${serviceMaximum} peak`} />
       </div>
-      <div className="fleet-trend-status"><div>{points.map((point, index) => <i className={point.unhealthySamples > 0 ? "is-degraded" : "is-healthy"} key={`${point.collectedAt}-${index}`} title={`${new Date(point.collectedAt).toLocaleString()} · ${point.unhealthySamples > 0 ? "degraded" : "healthy"}`} />)}</div><span>Connection timeline · {degradedSamples} degraded sample(s)</span></div>
+      <div className="fleet-trend-status"><div>{trendStatusBuckets(points).map((point, index) => <i className={point.unhealthySamples > 0 ? "is-degraded" : "is-healthy"} key={`${point.collectedAt}-${index}`} title={`${new Date(point.collectedAt).toLocaleString()} · ${point.unhealthySamples > 0 ? "degraded" : "healthy"}`} />)}</div><span>Connection timeline · {degradedSamples} degraded sample(s)</span></div>
     </div>
   );
 }

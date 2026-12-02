@@ -4,18 +4,12 @@ import { SaberMusicPlayer } from "./saber-music-player";
 import { SaberAppearanceSettings } from "./saber-appearance-settings";
 
 import {
-  createSaberClothRenderer,
-  saberClothCanvasHeight,
-  saberClothCanvasWidth,
-  type SaberClothRenderer
-} from "./saber-cloth-renderer";
-import {
   readSaberIdleMotionEnabled,
   writeSaberIdleMotionEnabled
 } from "../workbench-ui-preferences";
 
-const saberArtwork = new URL("../assets/saber/saber-idle.png", import.meta.url).href;
-const closedEyesArtwork = new URL("../assets/saber/saber-eyes-closed.png", import.meta.url).href;
+const saberArtwork = new URL("../assets/saber/saber-idle-poster.png", import.meta.url).href;
+const saberAnimation = new URL("../assets/saber/saber-idle-loop.webm", import.meta.url).href;
 
 export function SaberCompanion({ status }: { status?: ReactNode }) {
   const [motionEnabled, setMotionEnabled] = useState(readSaberIdleMotionEnabled);
@@ -25,36 +19,14 @@ export function SaberCompanion({ status }: { status?: ReactNode }) {
   const [isVisible, setIsVisible] = useState(() => !document.hidden);
   const [artworkReady, setArtworkReady] = useState(false);
   const [artworkFailed, setArtworkFailed] = useState(false);
-  const [rendererReady, setRendererReady] = useState(false);
+  const [animationReady, setAnimationReady] = useState(false);
   const [animationFailed, setAnimationFailed] = useState(false);
-  const [closedEyesImage, setClosedEyesImage] = useState<HTMLImageElement | null>(null);
-  const [closedEyesSettled, setClosedEyesSettled] = useState(false);
-  const imageRef = useRef<HTMLImageElement>(null);
-  const canvasRef = useRef<HTMLCanvasElement>(null);
-  const rendererRef = useRef<SaberClothRenderer | null>(null);
-  const elapsedRef = useRef(0);
-
-  useEffect(() => {
-    const image = new Image();
-    let cancelled = false;
-    image.onload = () => {
-      if (cancelled) return;
-      setClosedEyesImage(image);
-      setClosedEyesSettled(true);
-    };
-    image.onerror = () => {
-      if (cancelled) return;
-      // Missing cosmetic eye art must not stop cloth or sword animation.
-      setClosedEyesImage(null);
-      setClosedEyesSettled(true);
-    };
-    image.src = closedEyesArtwork;
-    return () => {
-      cancelled = true;
-      image.onload = null;
-      image.onerror = null;
-    };
-  }, []);
+  // Defer loading/decoding the video until motion is actually requested. Keep
+  // it attached after first use so pausing and resuming retain the same frame.
+  const [animationRequested, setAnimationRequested] = useState(
+    () => motionEnabled && !reducedMotion && isVisible
+  );
+  const videoRef = useRef<HTMLVideoElement>(null);
 
   useEffect(() => {
     const media = window.matchMedia("(prefers-reduced-motion: reduce)");
@@ -69,84 +41,40 @@ export function SaberCompanion({ status }: { status?: ReactNode }) {
   }, []);
 
   useEffect(() => {
-    const canvas = canvasRef.current;
-    const image = imageRef.current;
-    if (!artworkReady || artworkFailed || !closedEyesSettled || !canvas || !image) return;
-    const stopRenderer = () => {
-      rendererRef.current?.dispose();
-      rendererRef.current = null;
-    };
-    const setupRenderer = () => {
-      stopRenderer();
-      try {
-        const renderer = createSaberClothRenderer(canvas, image, closedEyesImage);
-        rendererRef.current = renderer;
-        renderer.draw(elapsedRef.current / 6000);
-        setAnimationFailed(false);
-        setRendererReady(true);
-      } catch {
-        stopRenderer();
-        setAnimationFailed(true);
-        setRendererReady(false);
-      }
-    };
-    const onContextLost = (event: Event) => {
-      event.preventDefault();
-      stopRenderer();
-      setAnimationFailed(true);
-      setRendererReady(false);
-    };
-    canvas.addEventListener("webglcontextlost", onContextLost);
-    canvas.addEventListener("webglcontextrestored", setupRenderer);
-    setupRenderer();
-    return () => {
-      canvas.removeEventListener("webglcontextlost", onContextLost);
-      canvas.removeEventListener("webglcontextrestored", setupRenderer);
-      stopRenderer();
-    };
-  }, [artworkReady, artworkFailed, closedEyesSettled, closedEyesImage]);
+    if (motionEnabled && !reducedMotion && isVisible) setAnimationRequested(true);
+  }, [motionEnabled, reducedMotion, isVisible]);
 
-  // Keep animating while visible, including when another window has focus.
-  const isPaused = !motionEnabled || reducedMotion || !isVisible || !rendererReady;
+  // Fixed motion is baked offline. Native playback owns bounded decode buffers;
+  // there is no animation timer, mesh update or WebGL context in the workbench.
+  const isPaused = !motionEnabled || reducedMotion || !isVisible || animationFailed;
   useEffect(() => {
-    if (isPaused) return;
-    let frame = 0;
-    let lastTime: number | null = null;
-    let sinceDraw = 0;
-    const tick = (now: number) => {
-      const renderer = rendererRef.current;
-      if (!renderer) return;
-      if (lastTime !== null) {
-        const delta = Math.max(0, Math.min(now - lastTime, 100));
-        elapsedRef.current += delta;
-        sinceDraw += delta;
+    const video = videoRef.current;
+    if (!video || !animationReady) return;
+    if (isPaused) { video.pause(); return; }
+    let cancelled = false;
+    void video.play().catch((error: unknown) => {
+      if (!cancelled && !(error instanceof DOMException && error.name === "AbortError")) {
+        setAnimationFailed(true);
       }
-      lastTime = now;
-      // Match the approved GIF's 20 fps and avoid drawing at monitor refresh rate.
-      if (sinceDraw >= 50) {
-        sinceDraw %= 50;
-        try {
-          renderer.draw(elapsedRef.current / 6000);
-        } catch {
-          renderer.dispose();
-          rendererRef.current = null;
-          setAnimationFailed(true);
-          setRendererReady(false);
-          return;
-        }
-      }
-      frame = requestAnimationFrame(tick);
-    };
-    frame = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(frame);
-  }, [isPaused]);
+    });
+    return () => { cancelled = true; video.pause(); };
+  }, [isPaused, animationReady]);
+
+  // Release the media source on skin change/unmount, including StrictMode cleanup.
+  useEffect(() => {
+    const video = videoRef.current;
+    if (!video || !animationRequested) return;
+    video.src = saberAnimation;
+    video.load();
+    return () => { video.pause(); video.removeAttribute("src"); video.load(); };
+  }, [animationRequested]);
 
   const motionUnavailable = artworkFailed || animationFailed;
   const motionState = motionUnavailable ? "unavailable"
-    : !artworkReady || !rendererReady ? "loading"
     : reducedMotion ? "reduced"
     : !motionEnabled ? "paused"
     : !isVisible ? "hidden"
+    : !artworkReady || !animationReady ? "loading"
     : "playing";
   const motionText = {
     unavailable: "Unavailable",
@@ -168,8 +96,6 @@ export function SaberCompanion({ status }: { status?: ReactNode }) {
   return (
     <aside className="saber-companion" aria-label="Saber" data-motion-state={motionState}>
       <div className="saber-companion__art" aria-hidden="true">
-        {!artworkFailed ? <div className="saber-companion__aura" /> : null}
-        {!artworkFailed ? <div className="saber-companion__silhouette" /> : null}
         {!artworkFailed ? (
           <img
             alt=""
@@ -177,17 +103,24 @@ export function SaberCompanion({ status }: { status?: ReactNode }) {
             draggable={false}
             onError={() => setArtworkFailed(true)}
             onLoad={() => setArtworkReady(true)}
-            ref={imageRef}
             src={saberArtwork}
-            style={{ visibility: rendererReady && !reducedMotion ? "hidden" : "visible" }}
+            style={{ visibility: animationReady && !animationFailed && !reducedMotion ? "hidden" : "visible" }}
           />
         ) : null}
-        <canvas
-          className="saber-companion__canvas"
-          height={saberClothCanvasHeight}
-          hidden={!rendererReady || reducedMotion}
-          ref={canvasRef}
-          width={saberClothCanvasWidth}
+        <video
+          aria-hidden="true"
+          className="saber-companion__video"
+          disablePictureInPicture
+          disableRemotePlayback
+          hidden={!animationReady || animationFailed || reducedMotion}
+          loop
+          muted
+          onError={() => setAnimationFailed(true)}
+          onLoadedData={() => { setAnimationReady(true); setAnimationFailed(false); }}
+          playsInline
+          preload={animationRequested ? "auto" : "none"}
+          ref={videoRef}
+          tabIndex={-1}
         />
       </div>
       <footer className="saber-companion__controls" aria-label="Workbench status">
@@ -197,9 +130,9 @@ export function SaberCompanion({ status }: { status?: ReactNode }) {
           <SaberMusicPlayer />
           <button
             aria-label={motionLabel}
-            aria-pressed={motionEnabled && !reducedMotion && !motionUnavailable && rendererReady}
+            aria-pressed={motionEnabled && !reducedMotion && !motionUnavailable && animationReady}
             className="saber-companion__motion"
-            disabled={reducedMotion || motionUnavailable || !rendererReady}
+            disabled={reducedMotion || motionUnavailable || (motionEnabled && !animationReady)}
             onClick={() => {
               const next = !motionEnabled;
               setMotionEnabled(next);

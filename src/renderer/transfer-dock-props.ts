@@ -1,4 +1,5 @@
 import type { TransferDockProps } from "./components/workbench-shell";
+import type { TransferProgressSource } from "./transfer-progress-source";
 import {
   buildTransferDockPanelProps,
   buildTransferDockProps
@@ -46,6 +47,7 @@ export interface BuildTransferDockCompositePropsArgs<TTransfer extends TransferL
   failedUploadRetryCandidateCount: number;
   formatTransferProgress: (transfer: TTransfer) => string;
   formatTransferTimestamp: (transfer: TTransfer) => string | null;
+  getTransferProgressSource?: (id: string) => TransferProgressSource;
   hasOperationCenterActivity: boolean;
   isActiveDownloadQueuePaused: boolean;
   isActiveUploadQueuePaused: boolean;
@@ -120,6 +122,7 @@ export function buildTransferDockCompositeProps<TTransfer extends TransferLike>(
   failedUploadRetryCandidateCount,
   formatTransferProgress,
   formatTransferTimestamp,
+  getTransferProgressSource,
   hasOperationCenterActivity,
   isActiveDownloadQueuePaused,
   isActiveUploadQueuePaused,
@@ -165,6 +168,7 @@ export function buildTransferDockCompositeProps<TTransfer extends TransferLike>(
     getTransferId: (transfer) => transfer.transferId,
     getTransferName: (transfer) => transfer.name,
     getTransferProgressLabel: formatTransferProgress,
+    getTransferProgressSource,
     getTransferStatus: (transfer) => transfer.status,
     getTransferTimeLabel: formatTransferTimestamp,
     historyMessage:
@@ -216,6 +220,7 @@ export function buildTransferDockCompositeProps<TTransfer extends TransferLike>(
     getTransferId: (transfer) => transfer.transferId,
     getTransferName: (transfer) => transfer.name,
     getTransferProgressLabel: formatTransferProgress,
+    getTransferProgressSource,
     getTransferStatus: (transfer) => transfer.status,
     getTransferTimeLabel: formatTransferTimestamp,
     historyMessage:

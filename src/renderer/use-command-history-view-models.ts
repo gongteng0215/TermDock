@@ -1,4 +1,5 @@
 import { useMemo } from "react";
+import { lazyRows } from "./lazy-rows";
 
 import type { TerminalCommandHistoryEntry } from "./terminal-workspace-types";
 
@@ -79,12 +80,12 @@ export function useCommandHistoryViewModels({
 
   const visibleTerminalCommandHistoryEntryViews: CommandHistoryEntryView[] = useMemo(
     () =>
-      visibleTerminalCommandHistoryEntries.map((entry) => ({
+      lazyRows(visibleTerminalCommandHistoryEntries, (entry) => ({
         id: entry.id,
         command: entry.command,
         selected: selectedCommandHistoryIdSet.has(entry.id),
-        metaLabel: buildEntryMetaLabel(entry),
-        title: buildEntryTitle(entry)
+        get metaLabel() { return buildEntryMetaLabel(entry); },
+        get title() { return buildEntryTitle(entry); }
       })),
     [
       buildEntryMetaLabel,

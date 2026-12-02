@@ -8,6 +8,7 @@ import "@fontsource/jetbrains-mono/400.css";
 import "@fontsource/jetbrains-mono/600.css";
 
 import { App } from "./App";
+import { performanceDiagnostics } from "./performance/diagnostics";
 import { applyUiAccentToDocument } from "./ui-accent";
 import { applyUiDensityToDocument } from "./ui-density";
 import { applyUiThemeToDocument } from "./ui-theme";
@@ -27,6 +28,8 @@ import "./styles/cockpit-saber-gold.css";
 import "./styles/saber-wallpaper.css";
 
 applyUiThemeToDocument(readUiThemeId());
+// Inspection-only API; inert until explicitly enabled for this renderer session.
+Object.defineProperty(window, "termdockPerformance", { value: performanceDiagnostics, configurable: true });
 applyUiAccentToDocument(readUiAccentId());
 applyUiDensityToDocument(readUiDensityId());
 

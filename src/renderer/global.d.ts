@@ -111,6 +111,10 @@ interface TermDockApi {
     readClipboardText: () => Promise<string>;
     writeClipboardText: (value: string) => Promise<void>;
     minimizeWindow: () => Promise<void>;
+    configurePerformanceMetrics?: (enabled: boolean, reset: boolean) => Promise<void>;
+    getPerformanceMetrics?: () => Promise<{
+      enabled: boolean; metrics: import("../shared/performance-metrics").PerformanceMetricSnapshot;
+    }>;
     setThemeIcon: (themeId: import("../shared/ui-theme-icon").UiThemeIconId) => Promise<void>;
     toggleMaximizeWindow: () => Promise<boolean>;
     closeWindow: () => Promise<void>;
@@ -213,6 +217,7 @@ interface TermDockApi {
     getPathForDroppedFile: (file: File) => Promise<string | null>;
   };
   terminal: {
+    acknowledgeOutput?: (tabId: string, generation: string, sequence: number) => void;
     connect: (tabId: string, sessionId: string, dimensions?: TerminalDimensions) => Promise<void>;
     write: (tabId: string, data: string) => Promise<void>;
     sendInput?: (tabId: string, data: string) => void;
@@ -313,7 +318,9 @@ interface TermDockApi {
     getTransferHistory: () => Promise<PersistedTransferHistoryItem[]>;
     replaceTransferHistory: (items: PersistedTransferHistoryItem[]) => Promise<void>;
     getPendingTransferRestore: () => Promise<PersistedTransferPendingRestoreItem[]>;
-    replacePendingTransferRestore: (items: PersistedTransferPendingRestoreItem[]) => Promise<void>;
+    getTransferHistoryState?: () => Promise<import("../shared/transfer-persistence").TransferHistoryState | null>;
+    patchTransferHistory?: (patch: import("../shared/transfer-persistence").TransferHistoryPatch) => Promise<{ applied: boolean; revision: number; generation: number } | null>;
+    replacePendingTransferRestore: (items: PersistedTransferPendingRestoreItem[]) => Promise<boolean | void>;
     getDisconnectReports: () => Promise<PersistedDisconnectReportItem[]>;
     replaceDisconnectReports: (items: PersistedDisconnectReportItem[]) => Promise<void>;
     getPortForwardEventHistory: () => Promise<PersistedPortForwardEventHistoryItem[]>;

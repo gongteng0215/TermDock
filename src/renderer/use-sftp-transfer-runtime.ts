@@ -3,6 +3,9 @@ import { useCallback, useEffect, useRef, type Dispatch, type MutableRefObject, t
 import type { SessionRecord } from "../shared/session";
 import type { SftpTransferEvent } from "../shared/sftp";
 import type { TerminalTab } from "./terminal-workspace-types";
+import { PendingRestorePersistence } from "./pending-restore-persistence";
+import { QueueDrainCursor } from "./queue-drain-cursor";
+import { performanceMetrics } from "../shared/performance-metrics";
 
 interface PendingUploadJobLike {
   tabId: string;
@@ -172,6 +175,8 @@ interface UsePendingTransferRestoreRuntimeArgs {
   openTerminalTab: (session: SessionRecord) => string | null;
   pendingTransferRestoreItems: PendingTransferRestoreItemLike[];
   pendingTransferRestoreResolved: boolean;
+  persistenceReady: boolean;
+  persistenceEpoch: number;
   sessionsRef: MutableRefObject<SessionRecord[]>;
   setPendingTransferRestoreItems: SetPendingTransferRestoreState;
   setPendingTransferRestoreResolved: SetPendingTransferRestoreResolvedState;
@@ -180,7 +185,7 @@ interface UsePendingTransferRestoreRuntimeArgs {
   showAppConfirm: ShowAppConfirm;
   showTransferDockNotice: ShowTransferDockNotice;
   storageKey: string;
-  persistPendingRestore?: (items: PendingTransferRestoreItemLike[]) => void;
+  persistPendingRestore?: (items: PendingTransferRestoreItemLike[]) => Promise<boolean>;
   terminalTabsDependency: unknown;
   terminalTabsRef: MutableRefObject<TerminalTab[]>;
 }
@@ -303,11 +308,12 @@ export function useSftpTransferQueueRuntime({
       return;
     }
     isDrainingUploadQueueRef.current = true;
+    const cursor = new QueueDrainCursor(uploadQueueRef.current);
+    let earliestRetryAt: number | null = null;
     try {
       while (runningUploadIdsRef.current.size < sftpTransferPreferences.uploadConcurrency) {
         const now = Date.now();
-        let earliestRetryAt: number | null = null;
-        const nextIndex = uploadQueueRef.current.findIndex((job) => {
+        const nextJob = cursor.take((job) => {
           if (!connectedTabIdsRef.current.has(job.tabId)) {
             return false;
           }
@@ -331,7 +337,7 @@ export function useSftpTransferQueueRuntime({
           const warmingDirectories = warmingUploadDirectoriesRef.current.get(job.tabId);
           return !warmingDirectories?.has(normalizedDirectory);
         });
-        if (nextIndex < 0) {
+        if (!nextJob) {
           if (earliestRetryAt !== null) {
             const delayMs = Math.max(0, earliestRetryAt - now);
             uploadQueueRetryTimerRef.current = window.setTimeout(() => {
@@ -342,7 +348,6 @@ export function useSftpTransferQueueRuntime({
           break;
         }
 
-        const [nextJob] = uploadQueueRef.current.splice(nextIndex, 1);
         const directoryBarrierKey = claimUploadDirectoryBarrier(nextJob.tabId, nextJob.remoteDirectory);
         runningUploadIdsRef.current.set(nextJob.transferId, nextJob.tabId);
         runningUploadCountsByTabRef.current.set(
@@ -507,6 +512,7 @@ export function useSftpTransferQueueRuntime({
           });
       }
     } finally {
+      uploadQueueRef.current = cursor.compact(uploadQueueRef.current);
       isDrainingUploadQueueRef.current = false;
     }
   }, [
@@ -552,15 +558,15 @@ export function useSftpTransferQueueRuntime({
       return;
     }
     isDrainingDownloadQueueRef.current = true;
+    const cursor = new QueueDrainCursor(downloadQueueRef.current);
     try {
       while (runningDownloadIdsRef.current.size < sftpTransferPreferences.downloadConcurrency) {
-        const nextIndex = downloadQueueRef.current.findIndex((job) =>
+        const nextJob = cursor.take((job) =>
           connectedTabIdsRef.current.has(job.tabId)
         );
-        if (nextIndex < 0) {
+        if (!nextJob) {
           break;
         }
-        const [nextJob] = downloadQueueRef.current.splice(nextIndex, 1);
         runningDownloadIdsRef.current.set(nextJob.transferId, nextJob.tabId);
         void sftpApi
           .downloadFile(
@@ -626,6 +632,7 @@ export function useSftpTransferQueueRuntime({
           });
       }
     } finally {
+      downloadQueueRef.current = cursor.compact(downloadQueueRef.current);
       isDrainingDownloadQueueRef.current = false;
     }
   }, [
@@ -713,6 +720,8 @@ export function usePendingTransferRestoreRuntime({
   openTerminalTab,
   pendingTransferRestoreItems,
   pendingTransferRestoreResolved,
+  persistenceReady,
+  persistenceEpoch,
   sessionsRef,
   setPendingTransferRestoreItems,
   setPendingTransferRestoreResolved,
@@ -726,6 +735,29 @@ export function usePendingTransferRestoreRuntime({
   terminalTabsRef
 }: UsePendingTransferRestoreRuntimeArgs) {
   const pendingTransferRestoreNoticeShownRef = useRef(false);
+  const persistenceCallbacksRef = useRef({ arePendingTransferRestoreItemsEqual, persistPendingRestore, storageKey });
+  persistenceCallbacksRef.current = { arePendingTransferRestoreItemsEqual, persistPendingRestore, storageKey };
+  const persistenceRef = useRef<PendingRestorePersistence<PendingTransferRestoreItemLike> | null>(null);
+  if (!persistenceRef.current) {
+    persistenceRef.current = new PendingRestorePersistence(
+      (left, right) => persistenceCallbacksRef.current.arePendingTransferRestoreItemsEqual(left, right),
+      (items) => {
+        const key = persistenceCallbacksRef.current.storageKey;
+        if (items.length === 0) window.localStorage.removeItem(key);
+        else window.localStorage.setItem(key, JSON.stringify(items));
+      },
+      (items) => persistenceCallbacksRef.current.persistPendingRestore?.(items) ?? Promise.resolve(false)
+    );
+  }
+  useEffect(() => {
+    persistenceRef.current!.resume();
+    return () => persistenceRef.current!.pause();
+  }, []);
+  useEffect(() => {
+    // An import replaced the storage outside this writer. Forget acknowledgments
+    // and any pending pre-import retry; do not overwrite the imported snapshot.
+    persistenceRef.current!.invalidate();
+  }, [persistenceEpoch]);
 
   const clearPendingTransferRestoreQueue = useCallback(
     (markResolved = true) => {
@@ -733,22 +765,19 @@ export function usePendingTransferRestoreRuntime({
       if (markResolved) {
         setPendingTransferRestoreResolved(true);
       }
-      try {
-        window.localStorage.removeItem(storageKey);
-      } catch {
-        // Ignore storage failures; runtime state still applies.
-      }
-      persistPendingRestore?.([]);
+      persistenceRef.current!.request([], true);
     },
     [
-      persistPendingRestore,
       setPendingTransferRestoreItems,
-      setPendingTransferRestoreResolved,
-      storageKey
+      setPendingTransferRestoreResolved
     ]
   );
 
   const discardPendingTransferRestoreQueue = useCallback(async () => {
+    if (!persistenceReady) {
+      await showAppAlert("Transfer recovery is still loading. Please try again.", { title: "Pending Transfers" });
+      return;
+    }
     if (pendingTransferRestoreItems.length === 0) {
       clearPendingTransferRestoreQueue(true);
       return;
@@ -772,12 +801,18 @@ export function usePendingTransferRestoreRuntime({
   }, [
     activeTabId,
     clearPendingTransferRestoreQueue,
+    persistenceReady,
+    showAppAlert,
     pendingTransferRestoreItems.length,
     showAppConfirm,
     showTransferDockNotice
   ]);
 
   const restorePendingTransferRestoreQueue = useCallback(async () => {
+    if (!persistenceReady) {
+      await showAppAlert("Transfer recovery is still loading. Please try again.", { title: "Pending Transfers" });
+      return;
+    }
     if (pendingTransferRestoreItems.length === 0) {
       return;
     }
@@ -878,6 +913,7 @@ export function usePendingTransferRestoreRuntime({
     enqueueDownloadTargets,
     enqueueUploadTargets,
     openTerminalTab,
+    persistenceReady,
     pendingTransferRestoreItems,
     sessionsRef,
     showAppAlert,
@@ -886,7 +922,12 @@ export function usePendingTransferRestoreRuntime({
   ]);
 
   useEffect(() => {
+    // Hydrate before writing: an initial empty live queue must not erase SQLite
+    // restore data while its asynchronous startup read is still outstanding.
+    if (!persistenceReady) return;
+    const started = performanceMetrics.start();
     const snapshot = collectPendingTransferRestoreSnapshot();
+    performanceMetrics.finish("restore.scan.ms", started);
     const shouldPreservePendingRestore =
       !pendingTransferRestoreResolved &&
       pendingTransferRestoreItems.length > 0 &&
@@ -896,22 +937,17 @@ export function usePendingTransferRestoreRuntime({
     }
     if (!arePendingTransferRestoreItemsEqual(pendingTransferRestoreItems, snapshot)) {
       setPendingTransferRestoreItems(snapshot);
+    } else {
+      performanceMetrics.record("restore.unchanged");
     }
-    try {
-      if (snapshot.length === 0) {
-        window.localStorage.removeItem(storageKey);
-      } else {
-        window.localStorage.setItem(storageKey, JSON.stringify(snapshot));
-      }
-    } catch {
-      // Ignore storage failures; runtime state still applies.
-    }
-    persistPendingRestore?.(snapshot);
+    persistenceRef.current!.request(snapshot);
   }, [
     arePendingTransferRestoreItemsEqual,
     collectPendingTransferRestoreSnapshot,
     pendingTransferRestoreItems,
     pendingTransferRestoreResolved,
+    persistenceReady,
+    persistenceEpoch,
     persistPendingRestore,
     setPendingTransferRestoreItems,
     sftpTransfersDependency,
@@ -920,6 +956,7 @@ export function usePendingTransferRestoreRuntime({
   ]);
 
   useEffect(() => {
+    if (!persistenceReady) return;
     if (pendingTransferRestoreResolved || pendingTransferRestoreItems.length === 0) {
       pendingTransferRestoreNoticeShownRef.current = false;
       return;
@@ -941,6 +978,7 @@ export function usePendingTransferRestoreRuntime({
     activeTabId,
     pendingTransferRestoreItems.length,
     pendingTransferRestoreResolved,
+    persistenceReady,
     showTransferDockNotice,
     terminalTabsRef
   ]);

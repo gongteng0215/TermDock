@@ -43,6 +43,7 @@ type TransferDockValueArgs<TTransfer extends TransferLike> = Pick<
   | "failedUploadRetryCandidateCount"
   | "formatTransferProgress"
   | "formatTransferTimestamp"
+  | "getTransferProgressSource"
   | "hasOperationCenterActivity"
   | "isActiveDownloadQueuePaused"
   | "isActiveUploadQueuePaused"

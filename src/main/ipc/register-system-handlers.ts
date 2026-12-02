@@ -12,6 +12,8 @@ import JSZip from "jszip";
 
 import { checkForUpdatesManually, getAutoUpdateStatus } from "../auto-update.js";
 import { appLogger } from "../logging/app-logger.js";
+import { performanceMetrics } from "../../shared/performance-metrics.js";
+import { configureMainPerformance } from "../performance/sampler.js";
 import { applyThemeIcon } from "../theme-icon.js";
 import type {
   RemoteOpenFileAutoSyncEvent,
@@ -118,6 +120,17 @@ const BUG_REPORT_MAX_LOG_FILE_BYTES = 5 * 1024 * 1024;
 const remoteOpenFileSessions = new Map<string, RemoteOpenFileSession>();
 
 export function registerSystemHandlers(terminalService: TerminalService): void {
+  app.once("before-quit", () => configureMainPerformance(false));
+  ipcMain.handle("system:configurePerformanceMetrics", (event, enabled: unknown, reset: unknown) => {
+    if (event.senderFrame !== event.sender.mainFrame || typeof enabled !== "boolean" || typeof reset !== "boolean") {
+      throw new Error("Invalid performance diagnostics request.");
+    }
+    configureMainPerformance(enabled, reset);
+  });
+  ipcMain.handle("system:getPerformanceMetrics", (event) => {
+    if (event.senderFrame !== event.sender.mainFrame) throw new Error("Invalid diagnostics sender.");
+    return { enabled: performanceMetrics.isEnabled, metrics: performanceMetrics.snapshot() };
+  });
   ipcMain.handle("system:pickPrivateKey", async () => {
     const result = await dialog.showOpenDialog({
       title: "Select SSH Private Key",

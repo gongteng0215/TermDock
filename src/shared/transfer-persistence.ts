@@ -30,3 +30,14 @@ export interface PersistedTransferPendingRestoreItem {
   remotePath: string;
   name: string;
 }
+
+export interface TransferHistoryState {
+  revision: number;
+  generation: number;
+  items: PersistedTransferHistoryItem[];
+}
+export interface TransferHistoryPatch {
+  expectedRevision: number;
+  upsert: PersistedTransferHistoryItem[];
+  remove: string[];
+}

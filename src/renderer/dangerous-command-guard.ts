@@ -161,7 +161,9 @@ const BUILTIN_DANGEROUS_COMMAND_RULES: DangerousCommandBuiltinRuleDefinition[] =
     description: "Matches reboot, shutdown, halt, or poweroff actions.",
     severity: "warn",
     patterns: [
-      /\b(?:shutdown|reboot|halt|poweroff)\b/i,
+      // Match shell command tokens, not member calls such as logging.shutdown()
+      // or filenames such as shutdown.log inside pasted source code.
+      /(?:^|[\s;&|(/"'`])(?:shutdown|reboot|halt|poweroff)(?=$|[\s;&|)<>\\$"'`])/im,
       /\binit\s+[06]\b/i,
       /\bsystemctl\s+(?:reboot|poweroff)\b/i
     ]

@@ -1,0 +1,61 @@
+{
+  "fps": 20,
+  "seconds": 18,
+  "frames": 360,
+  "width": 622,
+  "height": 980,
+  "artworkHeight": 979,
+  "format": "VP9 alpha",
+  "source": "saber-raised-cape.png",
+  "generator": "scripts/bake-saber-animation.mjs",
+  "eyes": {
+    "source": "saber-raised-eyes-closed.png",
+    "offset": [
+      6,
+      2.7
+    ]
+  },
+  "aura": {
+    "color": "white",
+    "periodSeconds": 6,
+    "opacityMin": 0.5,
+    "opacityMax": 0.62,
+    "baked": true
+  },
+  "wholeFigureRadiance": {
+    "baked": true,
+    "followsCurrentFrame": true,
+    "haloBlurPx": [
+      5,
+      16
+    ],
+    "materialLight": "silver armor only",
+    "materialLightMin": 0.035,
+    "materialLightMax": 0.155
+  },
+  "materialLighting": [
+    "silver armor sweep",
+    "sword flow and guard glint",
+    "cape gold embroidery breathing",
+    "hair highlight sweep"
+  ],
+  "clothMotion": {
+    "windPeriodSeconds": 6,
+    "layers": [
+      "outer cape",
+      "front skirt",
+      "underskirt",
+      "rear cape between shins",
+      "hanging cape under supported arm"
+    ],
+    "pinnedArmor": [
+      "collar",
+      "chest",
+      "waist plates",
+      "both legs",
+      "supported forearm and hand"
+    ]
+  },
+  "poster": "saber-idle-poster.png",
+  "note": "18-second pre-rendered loop with soft white breathing backlight; original 6-second cloth/sword motion, blinks at 2.8, 8 and 12.1 seconds. One transparent padding row."
+}

@@ -93,9 +93,9 @@ html[data-ui-theme="saber"] :is(.cockpit-module.is-focus, .cockpit-terminal.is-f
 
 html[data-ui-theme="saber"] .cockpit-module__header {
   align-items: center;
-  min-height: 25px;
-  padding-bottom: 7px;
-  margin-bottom: 3px;
+  min-height: 22px;
+  padding-bottom: 4px;
+  margin-bottom: 2px;
   border-bottom-color: rgba(220, 191, 120, 0.2);
 }
 
@@ -164,7 +164,7 @@ html[data-ui-theme="saber"] .cockpit-terminal > .terminal-tabs {
 html[data-ui-theme="saber"] .terminal-tabs .tab {
   color: var(--saber-gold-soft);
   border-right-color: rgba(220, 191, 120, 0.16);
-  min-height: 30px;
+  min-height: 28px;
 }
 
 html[data-ui-theme="saber"] .terminal-tabs .tab.is-active {
@@ -392,10 +392,9 @@ html[data-ui-theme="saber"] .cockpit-scene {
 }
 .saber-workbench-elbow-rest {
   position: absolute;
-  /* Match the original upright horizontally. The extracted actor's elbow sits
-   * about four source pixels above the reference, so lift the ledge with it. */
-  left: calc(var(--saber-upright-x) - 1226 * var(--saber-unit));
-  top: calc(-4 * var(--saber-unit));
+  /* Match the approved raised-cape preview: x+2 and y+7 source pixels. */
+  left: calc(var(--saber-upright-x) - 1224 * var(--saber-unit));
+  top: calc(7 * var(--saber-unit));
   z-index: 0;
   width: calc(1606 * var(--saber-unit));
   height: calc(979 * var(--saber-unit));
@@ -404,6 +403,34 @@ html[data-ui-theme="saber"] .cockpit-scene {
   user-select: none;
   -webkit-user-drag: none;
 }
+.saber-workbench-elbow-rest--front { z-index: 3; }
+
+/* The scene extends below the visible chassis. Input approvals must anchor to
+ * the viewport, above the footer, rather than the cropped scene bottom. */
+html[data-ui-theme="saber"] .cockpit-shell .app-inline-hint-panel {
+  position: fixed;
+  bottom: calc(var(--saber-footer-height) + 12px);
+  width: min(880px, calc(100vw - 24px));
+  box-sizing: border-box;
+  margin: 0;
+}
+html[data-ui-theme="saber"] .cockpit-shell .app-inline-hint-panel.is-actionable {
+  height: auto;
+  min-height: 36px;
+  max-height: none;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 8px 10px;
+}
+html[data-ui-theme="saber"] .app-inline-hint-panel.is-actionable .app-inline-hint-panel__text {
+  flex: 1 1 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+html[data-ui-theme="saber"] .app-inline-hint-panel__actions {
+  flex-wrap: wrap;
+  flex-shrink: 1;
+}
 
 html[data-ui-theme="saber"] .cockpit-stage {
   position: absolute;
@@ -411,15 +438,167 @@ html[data-ui-theme="saber"] .cockpit-stage {
   top: 9.09%;
   width: 72.60%;
   height: 79.88%;
-  grid-template-columns: 21.2% minmax(0, 1fr);
-  grid-template-rows: minmax(0, 1fr) minmax(36px, 7.3%) auto 9.3%;
-  gap: 1.3% .85%;
+  /* Keep the character/chassis alignment, reclaim space inside the cutout. */
+  grid-template-columns: min(220px, 24%) minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr) 32px auto 32px;
+  gap: 4px;
+  /* Let the companion overlap the workspace at the cape's lower edge. */
+  z-index: auto;
+}
+
+html[data-ui-theme="saber"] .cockpit-module { padding: 4px 5px 3px; }
+html[data-ui-theme="saber"] .cockpit-module__body > :is(.panel__section, section) {
+  padding: 2px 3px 3px;
+}
+html[data-ui-theme="saber"] .cockpit-module .session-filter-bar {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+html[data-ui-theme="saber"] .cockpit-module .session-filter-input {
+  min-width: 0;
+  width: 100%;
+}
+html[data-ui-theme="saber"] .cockpit-terminal .terminal-pane:not(.is-editor-focus) {
+  padding: 4px 6px 5px;
+}
+
+/* Files and sessions use their own compact header, without duplicate chrome. */
+html[data-ui-theme="saber"] .cockpit-module:is([data-testid="cockpit-files"], [data-testid="cockpit-sessions"]) > .cockpit-module__header {
+  display: none;
+}
+html[data-ui-theme="saber"] .cockpit-module:is([data-testid="cockpit-files"], [data-testid="cockpit-sessions"]) .panel__heading--inspector {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  flex-wrap: nowrap;
+  min-height: 24px;
+  gap: 4px;
+  margin-bottom: 3px;
+  padding-bottom: 2px;
+  border-bottom: 1px solid rgba(220, 191, 120, .2);
+}
+html[data-ui-theme="saber"] .cockpit-module:is([data-testid="cockpit-files"], [data-testid="cockpit-sessions"]) .panel__heading--inspector h2 {
+  display: block;
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font: 600 11px/1.2 var(--theme-font-ui);
+  color: var(--saber-gold-bright);
+}
+html[data-ui-theme="saber"] .cockpit-module:is([data-testid="cockpit-files"], [data-testid="cockpit-sessions"]) .panel__heading--inspector h2 > .ui-icon {
+  display: none;
+}
+html[data-ui-theme="saber"] [data-testid="cockpit-files"] .panel__heading-main {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: space-between;
+  min-width: 0;
+  gap: 4px;
+}
+html[data-ui-theme="saber"] [data-testid="cockpit-files"] { container-type: inline-size; }
+html[data-ui-theme="saber"] [data-testid="cockpit-files"] .panel__heading-main > h2 {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+html[data-ui-theme="saber"] [data-testid="cockpit-files"] .sftp-view-mode-toggle {
+  flex: 0 0 auto;
+  flex-wrap: nowrap;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+html[data-ui-theme="saber"] [data-testid="cockpit-files"] .sftp-view-mode-toggle button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  min-width: 24px;
+  height: 24px;
+  min-height: 24px;
+  padding: 3px;
+}
+html[data-ui-theme="saber"] [data-testid="cockpit-files"] .sftp-view-mode-toggle button > span { display: none; }
+html[data-ui-theme="saber"] [data-testid="cockpit-files"] .sftp-view-mode-toggle .ui-icon { width: 14px; height: 14px; }
+html[data-ui-theme="saber"] [data-testid="cockpit-files"] .sftp-toolbar {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) repeat(3, 24px);
+  gap: 2px;
+  margin-bottom: 3px;
+}
+html[data-ui-theme="saber"] [data-testid="cockpit-files"] .sftp-toolbar :is(input, button) {
+  width: 100%;
+  min-width: 0;
+  min-height: 24px;
+  height: 24px;
+  padding: 2px 3px;
+}
+html[data-ui-theme="saber"] [data-testid="cockpit-files"] .sftp-summary {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 2px 6px;
+  padding-top: 3px;
+  border-top: 1px solid rgba(220, 191, 120, .14);
+}
+html[data-ui-theme="saber"] [data-testid="cockpit-files"] .sftp-summary__item { margin: 0; white-space: nowrap; }
+html[data-ui-theme="saber"] [data-testid="cockpit-sessions"] .panel__title-group {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  flex: 0 0 auto;
+}
+html[data-ui-theme="saber"] [data-testid="cockpit-sessions"] .session-explorer__location {
+  display: block;
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: 9px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+html[data-ui-theme="saber"] [data-testid="cockpit-sessions"] .session-panel__heading-actions { order: 3; margin-left: 0; }
+html[data-ui-theme="saber"] [data-testid="cockpit-sessions"] .session-panel__settings-button {
+  width: 24px;
+  min-width: 24px;
+  height: 24px;
+  min-height: 24px;
+  padding: 3px;
+}
+html[data-ui-theme="saber"] [data-testid="cockpit-sessions"] .session-filter-bar.has-back {
+  grid-template-columns: 24px minmax(0, 1fr) auto;
+}
+html[data-ui-theme="saber"] [data-testid="cockpit-sessions"] .session-filter-bar :is(input, button) {
+  min-height: 24px;
+  height: 24px;
+}
+html[data-ui-theme="saber"] [data-testid="cockpit-sessions"] .session-filter-bar .session-explorer__back { width: 24px; }
+html[data-ui-theme="saber"] [data-testid="cockpit-sessions"] .session-filter-toggle {
+  width: 24px;
+  min-width: 24px;
+  padding: 0;
+  font-size: 14px;
+}
+html[data-ui-theme="saber"] [data-testid="cockpit-sessions"] .session-explorer { gap: 3px; }
+html[data-ui-theme="saber"] [data-testid="cockpit-files"] .sftp-browser-controls { gap: 3px; }
+html[data-ui-theme="saber"] [data-testid="cockpit-files"] .sftp-browser-controls__options { gap: 3px; }
+@container (max-width: 170px) {
+  /* Wrap all three actions together only when this actual rail is too narrow.
+   * A viewport breakpoint used to force an extra row even with enough room. */
+  html[data-ui-theme="saber"] [data-testid="cockpit-files"] .sftp-toolbar {
+    grid-template-columns: repeat(3, 24px) minmax(0, 1fr);
+  }
+  html[data-ui-theme="saber"] [data-testid="cockpit-files"] .sftp-path-input { grid-column: 1 / -1; }
 }
 
 html[data-ui-theme="saber"] .cockpit-rail--left {
   grid-area: 1 / 1 / 4 / 2;
   align-self: start;
-  height: 59.4%;
+  height: 60%;
   padding: 0;
 }
 
@@ -453,18 +632,27 @@ html[data-ui-theme="saber"] .cockpit-center {
 }
 html[data-ui-theme="saber"] .cockpit-terminal {
   grid-area: 1 / 2;
-  /* The selected cutout's cape is slightly wider than the original concept.
-   * This seam protects the last terminal columns without clipping the cape. */
+  /* Keep the small inset at the upper seam and let the lower cape drape
+   * across the corner. The companion artwork passes pointer events through. */
   margin-right: calc(36 * var(--saber-unit));
+  z-index: 1;
 }
 html[data-ui-theme="saber"] .saber-health-strip {
   grid-area: 2 / 2;
   height: 100%;
-  padding-right: calc(80 * var(--saber-unit));
+  padding: 3px calc(80 * var(--saber-unit)) 3px 7px;
+  gap: 8px;
+}
+html[data-ui-theme="saber"] .saber-health-strip__metric { gap: 3px; }
+html[data-ui-theme="saber"] .saber-health-strip__metric > span:first-child { flex-wrap: nowrap; }
+html[data-ui-theme="saber"] .saber-health-strip__metric strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 html[data-ui-theme="saber"] .cockpit-transfer {
   grid-area: 3 / 2;
-  min-height: 44px;
+  min-height: 32px;
   padding-right: calc(140 * var(--saber-unit));
 }
 html[data-ui-theme="saber"] .cockpit-transfer-strip {
@@ -472,31 +660,41 @@ html[data-ui-theme="saber"] .cockpit-transfer-strip {
   flex: 0 0 auto;
   flex-wrap: wrap;
   height: auto;
-  min-height: 44px;
-  gap: 6px 12px;
-  padding: 6px 8px;
+  min-height: 32px;
+  gap: 3px 8px;
+  padding: 2px 5px;
 }
 html[data-ui-theme="saber"] .cockpit-transfer-strip__main {
-  flex: 1 1 200px;
+  flex: 1 1 160px;
   height: auto;
-  min-height: 32px;
-  min-width: 150px;
-  grid-template-columns: 22px minmax(0, 1fr);
+  min-height: 26px;
+  min-width: 120px;
+  grid-template-columns: 22px minmax(0, 1fr) auto;
   gap: 3px 8px;
 }
-html[data-ui-theme="saber"] .cockpit-transfer-strip__main > svg { grid-column: 1; grid-row: 1 / 3; }
+html[data-ui-theme="saber"] .cockpit-transfer-strip__main > svg:first-child { grid-column: 1; grid-row: 1 / 3; }
+html[data-ui-theme="saber"] .cockpit-transfer-strip__main > svg:not(:first-child) { grid-column: 3; grid-row: 1 / 3; }
 html[data-ui-theme="saber"] .cockpit-transfer-strip__file { grid-column: 2; }
+html[data-ui-theme="saber"] .cockpit-transfer-strip__file {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  min-width: 0;
+  gap: 6px;
+}
+html[data-ui-theme="saber"] .cockpit-transfer-strip__file strong { flex: 0 1 auto; }
+html[data-ui-theme="saber"] .cockpit-transfer-strip__file small { flex: 1 1 0; min-width: 0; }
 html[data-ui-theme="saber"] .cockpit-transfer-strip__progress { grid-column: 2; background: transparent; }
 html[data-ui-theme="saber"] .cockpit-transfer-strip__progress > i { background: #20324d; }
 html[data-ui-theme="saber"] .cockpit-transfer-strip__progress > i::after { background: linear-gradient(90deg, #ad8746, var(--saber-gold-bright)); }
 html[data-ui-theme="saber"] .cockpit-transfer-strip__count {
   display: flex;
   flex: 0 0 auto;
-  flex-direction: column;
-  align-items: flex-start;
-  min-width: 124px;
-  gap: 3px;
-  padding-left: 10px;
+  flex-direction: row;
+  align-items: center;
+  min-width: 0;
+  gap: 4px;
+  padding-left: 6px;
   border-left-color: rgba(220, 191, 120, .22);
 }
 html[data-ui-theme="saber"] .cockpit-transfer-strip__count > small {
@@ -506,7 +704,7 @@ html[data-ui-theme="saber"] .cockpit-transfer-strip__count > small {
 }
 html[data-ui-theme="saber"] .cockpit-transfer-strip__count .cockpit-transfer-strip__compact-counts {
   display: flex;
-  gap: 10px;
+  gap: 6px;
   white-space: nowrap;
 }
 html[data-ui-theme="saber"] .cockpit-transfer-strip__compact-counts > span {
@@ -546,13 +744,25 @@ html[data-ui-theme="saber"] .cockpit-top-hud__delay,
 html[data-ui-theme="saber"] .cockpit-top-hud__divider { display: none; }
 html[data-ui-theme="saber"] .cockpit-bottom-dock {
   grid-area: 4 / 1 / 5 / 3;
+  z-index: 1;
   width: 100%;
   height: 100%;
   min-height: 0;
   padding-right: 11%;
 }
-html[data-ui-theme="saber"] .cockpit-bottom-dock__item svg { width: 22px; height: 22px; }
-html[data-ui-theme="saber"] .cockpit-bottom-dock__item span { font-size: 11px; }
+html[data-ui-theme="saber"] .cockpit-bottom-dock__item {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+}
+html[data-ui-theme="saber"] .cockpit-bottom-dock__item svg { width: 16px; height: 16px; flex-shrink: 0; }
+html[data-ui-theme="saber"] .cockpit-bottom-dock__item span { font-size: 10px; }
+@media (max-width: 1100px) {
+  html[data-ui-theme="saber"] .cockpit-bottom-dock__item { padding: 1px; }
+  html[data-ui-theme="saber"] .cockpit-bottom-dock__item span { display: none; }
+}
 /* Window buttons and drag region use the SAME fitted scene as the artwork.
  * The header HUD is outside the drag region and remains clickable. */
 html[data-ui-theme="saber"] .app-window-drag-strip {
@@ -622,37 +832,9 @@ html[data-ui-theme="saber"] .app-window-chrome__button { flex: 1; width: auto; h
   overflow: visible;
   isolation: isolate;
 }
-/* Compact soft backlight remains visible, including static/fallback mode.
- * It lives mainly outside the chassis; the figure itself stays unscaled. */
-.saber-companion__aura {
-  position: absolute;
-  z-index: 0;
-  right: var(--saber-actor-right);
-  bottom: calc(18 * var(--saber-unit));
-  width: calc(430 * var(--saber-unit));
-  height: calc(940 * var(--saber-unit));
-  pointer-events: none;
-  background:
-    radial-gradient(ellipse 25% 19% at 48% 16%, rgba(255, 255, 255, .38), rgba(255, 255, 255, .15) 45%, transparent 100%),
-    radial-gradient(ellipse 35% 30% at 50% 47%, rgba(255, 255, 255, .30), rgba(255, 255, 255, .12) 55%, transparent 100%),
-    radial-gradient(ellipse 36% 24% at 44% 79%, rgba(255, 255, 255, .27), rgba(255, 255, 255, .09) 55%, transparent 100%);
-  opacity: .50;
-  animation: saber-aura-breathe 6s ease-in-out infinite;
-  animation-play-state: paused;
-}
-.saber-companion[data-motion-state="playing"] .saber-companion__aura {
-  animation-play-state: running;
-}
-@keyframes saber-aura-breathe {
-  0%, 100% { opacity: .50; }
-  50% { opacity: .62; }
-}
-@media (prefers-reduced-motion: reduce) {
-  .saber-companion__aura { animation: none; }
-}
+/* Soft white backlight is baked into both the video and static poster. */
 .saber-companion__image,
-.saber-companion__canvas,
-.saber-companion__silhouette {
+.saber-companion__video {
   position: absolute;
   z-index: 1;
   bottom: 0;
@@ -663,23 +845,18 @@ html[data-ui-theme="saber"] .app-window-chrome__button { flex: 1; width: auto; h
   user-select: none;
   -webkit-user-drag: none;
 }
-/* Cache the soft silhouette separately. Filtering the changing WebGL canvas
- * twice rebuilt two full-height shadow surfaces on every animation frame. */
-.saber-companion__silhouette {
-  z-index: 0;
+/* No runtime gradients, white silhouette mask or blur/drop-shadow pass. */
+/* Match the baked crop in static/fallback mode without clipping visible cloth. */
+.saber-companion__image { width: calc(622 * var(--saber-unit)); }
+.saber-companion__video {
   width: calc(622 * var(--saber-unit));
-  background: rgba(255, 255, 255, .35);
-  mask-image: url("../assets/saber/saber-idle.png");
-  mask-size: auto 100%;
-  mask-position: right bottom;
-  mask-repeat: no-repeat;
-  filter: blur(calc(9 * var(--saber-unit)));
-  transform: translateZ(0);
+  height: calc(980 * var(--saber-unit));
+  /* Encoding adds one transparent row below the original 979px artwork. */
+  bottom: calc(-1 * var(--saber-unit));
+  object-fit: fill;
+  pointer-events: none;
 }
-/* Match the canvas crop in static/fallback mode without clipping visible cloth. */
-.saber-companion__image { width: calc(1606 * var(--saber-unit)); clip-path: inset(0 0 0 61.2702366127%); }
-.saber-companion__canvas { width: calc(622 * var(--saber-unit)); }
-.saber-companion__canvas[hidden] { display: none; }
+.saber-companion__video[hidden] { display: none; }
 .saber-companion__controls {
   position: fixed;
   z-index: 7;

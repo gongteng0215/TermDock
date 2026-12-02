@@ -61,6 +61,15 @@ export class SqliteTransferStore {
   private readonly insertPending: Database.Statement;
   private readonly historyRows: Database.Statement;
   private readonly deleteHistoryEntry: Database.Statement;
+  private readVersion(key: string): number {
+    const row = this.db.prepare("SELECT value FROM app_meta WHERE key = ?").get(key) as { value: string } | undefined;
+    return Number(row?.value) || 0;
+  }
+  private bumpVersion(key: string): number {
+    const value = this.readVersion(key) + 1;
+    this.db.prepare("INSERT INTO app_meta (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").run(key, String(value));
+    return value;
+  }
 
   constructor(db: Database.Database) {
     this.db = db;
@@ -133,7 +142,46 @@ INSERT INTO transfer_pending_restore (
     });
     // Acquire the write reservation before reading the diff, as the original
     // delete-first transaction did, avoiding read-to-write upgrade contention.
-    replace.immediate(items);
+    this.db.transaction(() => {
+      replace(items);
+      this.bumpVersion("transfer_history_revision");
+      this.bumpVersion("transfer_history_generation");
+    }).immediate();
+  }
+
+  getHistoryState() {
+    return this.db.transaction(() => ({
+      revision: this.readVersion("transfer_history_revision"),
+      generation: this.readVersion("transfer_history_generation"), items: this.listHistory()
+    })).deferred();
+  }
+
+  patchHistory(patch: import("../../../shared/transfer-persistence.js").TransferHistoryPatch) {
+    const commit = this.db.transaction(() => {
+      const revision = this.readVersion("transfer_history_revision");
+      const generation = this.readVersion("transfer_history_generation");
+      if (patch.expectedRevision !== revision) return { applied: false, revision, generation };
+      const seen = new Set<string>();
+      for (const item of patch.upsert) {
+        if (seen.has(item.key)) throw new Error("Duplicate transfer history key.");
+        seen.add(item.key);
+        this.deleteHistoryEntry.run(item.key);
+        this.insertHistory.run({
+          entry_key: item.key, session_id: item.sessionId, direction: item.direction,
+          status: item.status, name: item.name, local_path: item.localPath,
+          remote_path: item.remotePath, updated_at: item.updatedAt,
+          attempt_count: item.attemptCount, message: item.message ?? null
+        });
+      }
+      for (const key of patch.remove) {
+        if (seen.has(key)) throw new Error("Conflicting transfer history patch.");
+        this.deleteHistoryEntry.run(key);
+      }
+      this.db.prepare("DELETE FROM transfer_history WHERE entry_key IN (SELECT entry_key FROM transfer_history ORDER BY updated_at DESC LIMIT -1 OFFSET 800)").run();
+      return { applied: true, revision: this.bumpVersion("transfer_history_revision"), generation };
+    });
+    const result = commit.immediate();
+    return result;
   }
 
   listPendingRestore(): PersistedTransferPendingRestoreItem[] {

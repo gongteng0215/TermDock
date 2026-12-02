@@ -2,6 +2,21 @@
 
 [中文](RELEASE_NOTES.zh-CN.md)
 
+## v0.1.56 (2026-12-02)
+
+### Highlights
+
+- Clicking outside the New Session form, settings, or other modal dialogs keeps the dialog open and preserves in-progress input. This also applies to terminal search and command history.
+- Fixed a false shutdown warning for pasted code such as `logging.shutdown()`. Saber shows pending command approval above the footer.
+- Increased terminal scrollback to 100,000 lines. Use **Alt+Shift+C** to copy retained terminal text. The view follows the bottom when a command finishes.
+- Terminal output is batched with backpressure. Transfer progress updates only the affected rows and summaries, and SQLite transfer history writes changes incrementally. Fleet polling distributes work across sessions.
+- Saber plays prerendered transparent animation with coordinated cloth motion, blinking and lighting. Wallpaper blur is prepared when the background or appearance settings change.
+- Compact Saber file and session controls, health and transfer strips, and navigation leave more space for the terminal. The cape can overlap the lower-right corner without intercepting pointer input.
+
+### Release packages
+
+- Windows installer and ZIP, plus macOS DMG and ZIP for Intel and Apple Silicon. Type checks, production builds and artifact checks are used for this release. Automated installer smoke tests are skipped.
+
 ## v0.1.55 (2026-11-11)
 
 ### Highlights

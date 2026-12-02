@@ -19,6 +19,8 @@ import { finished } from "node:stream/promises";
 import { StringDecoder } from "node:string_decoder";
 import { parseServerGpuHealth, SERVER_GPU_HEALTH_COMMAND } from "./server-gpu-health.js";
 import { TerminalActivityMonitor } from "./terminal-activity-monitor.js";
+import { TerminalOutputBuffer } from "./terminal-output-buffer.js";
+import { mapConcurrent, walkConcurrent } from "./bounded-work.js";
 
 import type { WebContents } from "electron";
 import { Client } from "ssh2";
@@ -98,6 +100,8 @@ interface BaseTerminalConnection {
   sender: WebContents;
   mode: "ssh2" | "native";
   closed: boolean;
+  outputBuffer?: TerminalOutputBuffer;
+  outputFinalizers?: Array<() => void>;
 }
 
 interface Ssh2TerminalConnection extends BaseTerminalConnection {
@@ -269,6 +273,40 @@ interface ActiveRunbook {
 
 export class TerminalService {
   private readonly connections = new Map<string, TerminalConnection>();
+  private readonly outputBuffers = new Map<string, {
+    buffer: TerminalOutputBuffer; sender: WebContents; tabId: string; release: () => void;
+  }>();
+  private readonly outputOwners = new WeakMap<WebContents, { count: number; destroyed: () => void }>();
+
+  private watchOutputOwner(sender: WebContents): () => void {
+    let owner = this.outputOwners.get(sender);
+    if (!owner) {
+      owner = { count: 0, destroyed: () => {
+        for (const [generation, entry] of this.outputBuffers) if (entry.sender === sender) {
+          entry.buffer.dispose(); entry.release(); this.outputBuffers.delete(generation);
+        }
+      } };
+      this.outputOwners.set(sender, owner);
+      sender.once("destroyed", owner.destroyed);
+    }
+    const current = owner;
+    current.count += 1;
+    let released = false;
+    return () => {
+      if (released) return;
+      released = true;
+      current.count -= 1;
+      if (current.count === 0) {
+        sender.removeListener("destroyed", current.destroyed);
+        this.outputOwners.delete(sender);
+      }
+    };
+  }
+
+  acknowledgeOutput(tabId: string, generation: string, sequence: number, sender: WebContents): void {
+    const entry = this.outputBuffers.get(generation);
+    if (entry?.sender === sender && entry.tabId === tabId) entry.buffer.acknowledge(sequence);
+  }
   private readonly activePortForwardsByTab = new Map<string, Map<string, ActivePortForward>>();
   private readonly portForwardEventsByTab = new Map<string, PortForwardEventRecord[]>();
   private readonly portForwardConnectionCounters = new Map<string, number>();
@@ -318,6 +356,9 @@ export class TerminalService {
     dimensions?: TerminalDimensions
   ): Promise<void> {
     await this.close(tabId);
+    for (const [generation, entry] of this.outputBuffers) {
+      if (entry.tabId === tabId) { entry.buffer.dispose(); entry.release(); this.outputBuffers.delete(generation); }
+    }
 
     const session = await this.sessionStore.getById(sessionId);
     if (!session) {
@@ -415,11 +456,24 @@ export class TerminalService {
 
           const forwardOutput = (stream: NodeJS.ReadableStream) => {
             const decoder = new StringDecoder("utf8");
+            let ended = false;
             const emitOutput = (data: string) => {
-              if (data) this.emit(sender, { tabId, type: "output", data });
+              if (data && this.connections.get(tabId) === connection && !connection.closed) this.emit(sender, { tabId, type: "output", data });
             };
-            stream.on("data", (chunk: Buffer) => emitOutput(decoder.write(chunk)));
-            stream.once("end", () => emitOutput(decoder.end()));
+            const data = (chunk: Buffer) => { if (!ended) emitOutput(decoder.write(chunk)); };
+            const end = () => { if (!ended) { ended = true; emitOutput(decoder.end()); } };
+            stream.on("data", data);
+            stream.once("end", end);
+            (connection.outputFinalizers ??= []).push(() => {
+              if (ended) return;
+              stream.removeListener("data", data);
+              stream.removeListener("end", end);
+              // Drain a paused readable's tail before retiring its generation.
+              const readable = stream as NodeJS.ReadableStream & { read?: () => Buffer | null };
+              let chunk: string | Buffer | null | undefined;
+              while ((chunk = readable.read?.()) != null) emitOutput(decoder.write(typeof chunk === "string" ? Buffer.from(chunk, "utf8") : chunk));
+              end();
+            });
           };
           forwardOutput(shell);
           forwardOutput(shell.stderr);
@@ -433,7 +487,7 @@ export class TerminalService {
 
           shell.on("close", () => {
             if (this.connections.get(tabId) === connection) {
-              void this.close(tabId);
+              void this.close(tabId, true);
             }
           });
         }
@@ -574,20 +628,14 @@ export class TerminalService {
     this.emit(sender, { tabId, type: "activity", activity: { status: "unknown" } });
     void this.markSessionConnected(session.id);
 
-    process.stdout.on("data", (chunk: Buffer) => {
-      this.emit(sender, {
-        tabId,
-        type: "output",
-        data: chunk.toString("utf-8")
-      });
-    });
-    process.stderr.on("data", (chunk: Buffer) => {
-      this.emit(sender, {
-        tabId,
-        type: "output",
-        data: chunk.toString("utf-8")
-      });
-    });
+    for (const stream of [process.stdout, process.stderr]) {
+      const decoder = new StringDecoder("utf8");
+      const output = (data: string) => {
+        if (data && this.connections.get(tabId) === nativeConnection && !nativeConnection.closed) this.emit(sender, { tabId, type: "output", data });
+      };
+      stream.on("data", (chunk: Buffer) => output(decoder.write(chunk)));
+      stream.once("end", () => output(decoder.end()));
+    }
     process.on("error", (error: Error) => {
       if (this.connections.get(tabId) !== nativeConnection) {
         return;
@@ -621,6 +669,7 @@ export class TerminalService {
     }
     if (connection.mode === "ssh2") {
       connection.shell?.write(data);
+      if (/[\r\n\u0003]/.test(data)) connection.activityMonitor?.refreshSoon();
       return;
     }
     if (!connection.process.stdin.destroyed) {
@@ -642,13 +691,24 @@ export class TerminalService {
     connection.shell?.setWindow(dimensions.rows, dimensions.cols, 0, 0);
   }
 
-  async close(tabId: string): Promise<void> {
+  async close(tabId: string, drainOutput = false): Promise<void> {
     const connection = this.connections.get(tabId);
     this.clearSftpSlotState(tabId);
     this.clearPendingTerminalPrompts(tabId);
     if (!connection) {
+      if (!drainOutput) for (const [generation, entry] of this.outputBuffers) {
+        if (entry.tabId === tabId) { entry.buffer.dispose(); entry.release(); this.outputBuffers.delete(generation); }
+      }
       return;
     }
+    if (!drainOutput && connection.outputBuffer) {
+      const generation = connection.outputBuffer.generation;
+      connection.outputBuffer.dispose();
+      this.outputBuffers.get(generation)?.release();
+      this.outputBuffers.delete(generation);
+      connection.outputBuffer = undefined;
+    }
+    if (drainOutput) for (const finalize of connection.outputFinalizers ?? []) finalize();
 
     this.connections.delete(tabId);
     this.remoteIdentityByTab.delete(tabId);
@@ -932,8 +992,8 @@ export class TerminalService {
       const sftp = await this.openSftpChannelForClient(connection.client);
       try {
         const [localFiles, remoteFiles] = await Promise.all([
-          this.scanLocalSyncTree(localRoot, profile.excludePatterns),
-          this.scanRemoteSyncTree(sftp, remoteRoot, profile.excludePatterns)
+          this.scanLocalSyncTree(localRoot, profile.excludePatterns, () => sender.isDestroyed()),
+          this.scanRemoteSyncTree(sftp, remoteRoot, profile.excludePatterns, () => sender.isDestroyed())
         ]);
         const paths = Array.from(new Set([...localFiles.keys(), ...remoteFiles.keys()])).sort((left, right) => left.localeCompare(right));
         const items = paths.map((relativePath) => this.toSyncPlanItem(profile, localRoot, remoteRoot, relativePath, localFiles.get(relativePath), remoteFiles.get(relativePath)));
@@ -1192,38 +1252,46 @@ export class TerminalService {
 
   private async scanLocalSyncTree(
     root: string,
-    excludePatterns: string[]
+    excludePatterns: string[],
+    cancelled: () => boolean = () => false
   ): Promise<Map<string, SyncFileMetadata>> {
     const files = new Map<string, SyncFileMetadata>();
-    const visit = async (directory: string, relativeDirectory: string): Promise<void> => {
+    await walkConcurrent({ directory: root, relativeDirectory: "" }, 2, async ({ directory, relativeDirectory }) => {
+      if (cancelled()) throw new Error("Sync preview cancelled.");
       const entries = await readLocalDirectory(directory, { withFileTypes: true });
-      for (const entry of entries) {
+      const directories: Array<{ directory: string; relativeDirectory: string }> = [];
+      await mapConcurrent(entries, 4, async (entry) => {
+        if (cancelled()) throw new Error("Sync preview cancelled.");
         const relativePath = relativeDirectory ? `${relativeDirectory}/${entry.name}` : entry.name;
-        if (matchesSyncExclude(relativePath, excludePatterns)) continue;
+        if (matchesSyncExclude(relativePath, excludePatterns)) return;
         const absolutePath = joinPath(directory, entry.name);
         if (entry.isDirectory()) {
-          await visit(absolutePath, relativePath);
-          continue;
+          directories.push({ directory: absolutePath, relativeDirectory: relativePath });
+          return;
         }
-        if (!entry.isFile()) continue;
+        if (!entry.isFile()) return;
         const details = await statLocalFile(absolutePath);
         files.set(relativePath, { size: details.size, modifiedTimeMs: details.mtimeMs });
         if (files.size > 50_000) throw new Error("Sync preview is limited to 50,000 files.");
-      }
-    };
-    await visit(root, "");
+      });
+      return directories;
+    });
     return files;
   }
 
   private async scanRemoteSyncTree(
     sftp: SFTPWrapper,
     root: string,
-    excludePatterns: string[]
+    excludePatterns: string[],
+    cancelled: () => boolean = () => false
   ): Promise<Map<string, SyncFileMetadata>> {
     const files = new Map<string, SyncFileMetadata>();
-    const visit = async (directory: string, relativeDirectory: string): Promise<void> => {
+    const visit = async ({ directory, relativeDirectory }: { directory: string; relativeDirectory: string }) => {
+      if (cancelled()) throw new Error("Sync preview cancelled.");
       const rows = await this.readDirectory(sftp, directory);
+      const directories: Array<{ directory: string; relativeDirectory: string }> = [];
       for (const row of rows) {
+        if (cancelled()) throw new Error("Sync preview cancelled.");
         const name = row.filename?.trim();
         if (!name || name === "." || name === "..") continue;
         const relativePath = relativeDirectory ? `${relativeDirectory}/${name}` : name;
@@ -1231,7 +1299,7 @@ export class TerminalService {
         const remotePath = posixPath.join(directory, name);
         const kind = detectSftpEntryKind(row.attrs);
         if (kind === "directory") {
-          await visit(remotePath, relativePath);
+          directories.push({ directory: remotePath, relativeDirectory: relativePath });
           continue;
         }
         if (kind !== "file") continue;
@@ -1241,9 +1309,10 @@ export class TerminalService {
         });
         if (files.size > 50_000) throw new Error("Sync preview is limited to 50,000 files.");
       }
+      return directories;
     };
     try {
-      await visit(root, "");
+      await walkConcurrent({ directory: root, relativeDirectory: "" }, 2, visit);
     } catch (error) {
       if (!isSftpNotFoundError(error)) throw error;
     }
@@ -4332,6 +4401,32 @@ export class TerminalService {
   }
 
   private emit(sender: WebContents, payload: TerminalEvent): void {
+    if (payload.type === "output") {
+      const connection = this.connections.get(payload.tabId);
+      if (sender.isDestroyed()) return;
+      if (!connection) { sender.send("terminal:event", payload); return; }
+      if (connection.closed || connection.sender !== sender) return;
+      if (!connection.outputBuffer) {
+        const buffer = new TerminalOutputBuffer(
+          (data, outputGeneration, outputSequence) => {
+            if (!sender.isDestroyed()) sender.send("terminal:event", { tabId: connection.tabId, type: "output", data, outputGeneration, outputSequence });
+          },
+          (paused) => {
+            const streams = connection.mode === "ssh2"
+              ? [connection.shell, connection.shell?.stderr]
+              : [connection.process.stdout, connection.process.stderr];
+            for (const stream of streams) if (stream) { if (paused) stream.pause(); else stream.resume(); }
+          }
+        );
+        connection.outputBuffer = buffer;
+        this.outputBuffers.set(buffer.generation, {
+          buffer, sender, tabId: payload.tabId,
+          release: this.watchOutputOwner(sender)
+        });
+      }
+      connection.outputBuffer.push(payload.data);
+      return;
+    }
     if (sender.isDestroyed()) {
       return;
     }
@@ -4402,12 +4497,26 @@ export class TerminalService {
     if (connection.closed) {
       return;
     }
+    for (const finalize of connection.outputFinalizers ?? []) finalize();
     connection.closed = true;
-    this.emit(connection.sender, {
-      tabId: connection.tabId,
-      type: "status",
-      status: "closed"
+    const done = () => {
+      if (connection.outputBuffer) {
+        this.outputBuffers.get(connection.outputBuffer.generation)?.release();
+        this.outputBuffers.delete(connection.outputBuffer.generation);
+      }
+      const current = this.connections.get(connection.tabId);
+      if (!current || current === connection) this.emit(connection.sender, {
+        tabId: connection.tabId, type: "status", status: "closed"
+      });
+    };
+    if (connection.outputBuffer) connection.outputBuffer.finish(done, () => {
+      const current = this.connections.get(connection.tabId);
+      if (!current || current === connection) this.emit(connection.sender, {
+        tabId: connection.tabId, type: "error", message: "Terminal output could not finish because the display stopped responding."
+      });
+      done();
     });
+    else done();
   }
 }
 

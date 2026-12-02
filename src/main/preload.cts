@@ -112,6 +112,11 @@ const api = {
     writeClipboardText: (value: string) =>
       ipcRenderer.invoke("system:writeClipboardText", value) as Promise<void>,
     minimizeWindow: () => ipcRenderer.invoke("system:minimizeWindow") as Promise<void>,
+    configurePerformanceMetrics: (enabled: boolean, reset: boolean) =>
+      ipcRenderer.invoke("system:configurePerformanceMetrics", enabled, reset) as Promise<void>,
+    getPerformanceMetrics: () => ipcRenderer.invoke("system:getPerformanceMetrics") as Promise<{
+      enabled: boolean; metrics: import("../shared/performance-metrics.js").PerformanceMetricSnapshot;
+    }>,
     setThemeIcon: (themeId: import("../shared/ui-theme-icon.js").UiThemeIconId) =>
       ipcRenderer.invoke("system:setThemeIcon", themeId) as Promise<void>,
     toggleMaximizeWindow: () =>
@@ -260,6 +265,9 @@ const api = {
     }
   },
   terminal: {
+    acknowledgeOutput: (tabId: string, generation: string, sequence: number) => {
+      ipcRenderer.send("terminal:outputParsed", tabId, generation, sequence);
+    },
     connect: (tabId: string, sessionId: string, dimensions?: TerminalDimensions) =>
       ipcRenderer.invoke("terminal:connect", tabId, sessionId, dimensions) as Promise<void>,
     write: (tabId: string, data: string) =>
@@ -465,10 +473,13 @@ const api = {
       ipcRenderer.invoke("storage:getPendingTransferRestore") as Promise<
         import("../shared/transfer-persistence.js").PersistedTransferPendingRestoreItem[]
       >,
+    getTransferHistoryState: () => ipcRenderer.invoke("storage:getTransferHistoryState") as Promise<import("../shared/transfer-persistence.js").TransferHistoryState | null>,
+    patchTransferHistory: (patch: import("../shared/transfer-persistence.js").TransferHistoryPatch) =>
+      ipcRenderer.invoke("storage:patchTransferHistory", patch) as Promise<{ applied: boolean; revision: number; generation: number } | null>,
     replacePendingTransferRestore: (
       items: import("../shared/transfer-persistence.js").PersistedTransferPendingRestoreItem[]
     ) =>
-      ipcRenderer.invoke("storage:replacePendingTransferRestore", items) as Promise<void>,
+      ipcRenderer.invoke("storage:replacePendingTransferRestore", items) as Promise<boolean | void>,
     getDisconnectReports: () =>
       ipcRenderer.invoke("storage:getDisconnectReports") as Promise<
         import("../shared/disconnect-report-persistence.js").PersistedDisconnectReportItem[]

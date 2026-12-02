@@ -1,4 +1,5 @@
 import { ipcMain } from "electron";
+import { performanceMetrics } from "../../shared/performance-metrics.js";
 
 import type { PersistedAppPreferences } from "../../shared/app-preference-persistence.js";
 import type {
@@ -36,6 +37,17 @@ export function registerStorageHandlers({
   workbenchStore,
   preferenceStore
 }: StorageHandlerStores): void {
+  ipcMain.handle("storage:getTransferHistoryState", (event) => {
+    if (event.senderFrame !== event.sender.mainFrame) throw new Error("Invalid storage sender.");
+    return transferStore?.getHistoryState() ?? null;
+  });
+  ipcMain.handle("storage:patchTransferHistory", (event, patch: import("../../shared/transfer-persistence.js").TransferHistoryPatch) => {
+    if (event.senderFrame !== event.sender.mainFrame) throw new Error("Invalid storage sender.");
+    if (!transferStore) return null;
+    if (!patch || !Number.isSafeInteger(patch.expectedRevision) || !Array.isArray(patch.upsert) ||
+        !Array.isArray(patch.remove) || patch.upsert.length > 800 || patch.remove.length > 800) throw new Error("Invalid transfer history patch.");
+    return transferStore.patchHistory(patch);
+  });
   ipcMain.handle("storage:getTransferHistory", async () => {
     if (!transferStore) {
       return [] as PersistedTransferHistoryItem[];
@@ -64,9 +76,15 @@ export function registerStorageHandlers({
     "storage:replacePendingTransferRestore",
     async (_event, items: PersistedTransferPendingRestoreItem[]) => {
       if (!transferStore) {
-        return;
+        return false;
       }
-      transferStore.replacePendingRestore(Array.isArray(items) ? items : []);
+      const started = performanceMetrics.start();
+      try {
+        transferStore.replacePendingRestore(Array.isArray(items) ? items : []);
+        return true;
+      } finally {
+        performanceMetrics.finish("restore.database.write.ms", started);
+      }
     }
   );
 

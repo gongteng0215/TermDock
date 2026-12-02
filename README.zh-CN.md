@@ -172,7 +172,7 @@ docs/assets    README 截图和产品素材
 
 ## 当前状态
 
-- v0.1.55 新增 Alt+K 清空快捷键，优化终端输入、界面重绘、传输进度、WebGL 缓存与历史差异保存，保留 Saber 背景和音乐功能；执行编译、生产构建及产物检查，跳过自动化运行时、UI 和安装冒烟测试。
+- v0.1.56 修复误点空白导致弹窗关闭的问题，终端回滚历史增至 10 万行，新增 Alt+Shift+C 复制保留的终端文本，并更新 Saber 布局和动画。详见[更新记录](RELEASE_NOTES.zh-CN.md)。
 - 历史验证结果见[更新记录](RELEASE_NOTES.zh-CN.md)。
 - 当前打包目标：macOS (`arm64`, `x64`) 和 Windows (`nsis`, `zip`)。
 

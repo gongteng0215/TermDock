@@ -1,4 +1,5 @@
-import { createContext, memo, useCallback, useContext, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { createContext, memo, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { SaberWallpaperRasterizer, type WallpaperRaster } from "../saber-wallpaper-raster";
 
 import {
   getSaberWallpaper, isSaberWallpaperId, normalizeSaberWallpaperPreferences,
@@ -7,7 +8,8 @@ import {
   type SaberWallpaper, type SaberWallpaperPreferences
 } from "../saber-wallpapers";
 
-interface BackdropState { current: SaberWallpaper | null; previous: SaberWallpaper | null; transitionMs: number }
+type PreparedWallpaper = WallpaperRaster & { id: SaberWallpaper["id"]; key: string };
+interface BackdropState { current: PreparedWallpaper | null; previous: PreparedWallpaper | null; transitionMs: number }
 interface WallpaperContextValue {
   enabled: boolean;
   zh: boolean;
@@ -29,14 +31,68 @@ export function SaberWallpaperProvider({ enabled, language, children }: {
 }) {
   const [preferences, setPreferences] = useState(readSaberWallpaperPreferences);
   const [backdrop, setBackdrop] = useState<BackdropState>({ current: null, previous: null, transitionMs: 0 });
+  const desiredBackdropRef = useRef(backdrop);
   const [loading, setLoading] = useState(false);
   const [failed, setFailed] = useState(false);
   const [retryKey, setRetryKey] = useState(0);
   const [visible, setVisible] = useState(() => !document.hidden);
-  const currentRef = useRef<SaberWallpaper | null>(null);
+  const currentRef = useRef<PreparedWallpaper | null>(null);
+  const rasterizerRef = useRef<SaberWallpaperRasterizer | null>(null);
+  const assetsRef = useRef(new Set<PreparedWallpaper>());
+  const [viewport, setViewport] = useState(() => ({ width: Math.max(1, window.innerWidth), height: Math.max(1, window.innerHeight) }));
   const dueAtRef = useRef(0);
   const preferencesRef = useRef(preferences);
   preferencesRef.current = preferences;
+
+  useEffect(() => {
+    if (!enabled) return;
+    const rasterizer = new SaberWallpaperRasterizer();
+    rasterizerRef.current = rasterizer;
+    return () => {
+      rasterizer.dispose();
+      rasterizerRef.current = null;
+      currentRef.current = null;
+      for (const asset of assetsRef.current) asset.release();
+      assetsRef.current.clear();
+    };
+  }, [enabled]);
+
+  useEffect(() => {
+    if (!enabled) return;
+    let timer: number | undefined;
+    const onResize = () => {
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => {
+        const width = Math.max(1, window.innerWidth), height = Math.max(1, window.innerHeight);
+        setViewport((previous) => previous.width === width && previous.height === height ? previous : { width, height });
+      }, 150);
+    };
+    onResize();
+    window.addEventListener("resize", onResize);
+    return () => { window.clearTimeout(timer); window.removeEventListener("resize", onResize); };
+  }, [enabled]);
+
+  useEffect(() => {
+    // A newer result may already be queued when an older passive effect runs.
+    const desired = desiredBackdropRef.current;
+    const retained = new Set([backdrop.current, backdrop.previous, desired.current, desired.previous]);
+    for (const asset of assetsRef.current) if (!retained.has(asset)) {
+      asset.release();
+      assetsRef.current.delete(asset);
+    }
+  }, [backdrop]);
+
+  useEffect(() => {
+    if (!backdrop.previous) return;
+    const timer = window.setTimeout(() => {
+      const desired = desiredBackdropRef.current;
+      if (desired.current !== backdrop.current) return;
+      const next = { ...desired, previous: null, transitionMs: 0 };
+      desiredBackdropRef.current = next;
+      setBackdrop(next);
+    }, backdrop.transitionMs);
+    return () => window.clearTimeout(timer);
+  }, [backdrop.current, backdrop.previous, backdrop.transitionMs]);
 
   useEffect(() => {
     const onVisibility = () => setVisible(!document.hidden);
@@ -79,45 +135,72 @@ export function SaberWallpaperProvider({ enabled, language, children }: {
   useEffect(() => {
     if (!enabled) {
       currentRef.current = null;
-      setBackdrop({ current: null, previous: null, transitionMs: 0 });
+      const next = { current: null, previous: null, transitionMs: 0 };
+      desiredBackdropRef.current = next;
+      setBackdrop(next);
       setLoading(false);
       setFailed(false);
       return;
     }
-    let cancelled = false;
-    let fadeTimer: number | undefined;
+    if (!visible) return;
+    const key = [preferences.sceneId, viewport.width, viewport.height, preferences.brightness, preferences.backgroundBlur, preferences.glassBlur, retryKey].join(":");
+    if (currentRef.current?.key === key) { setLoading(false); return; }
+    const controller = new AbortController();
     const nextScene = getSaberWallpaper(preferences.sceneId);
     const image = new window.Image();
-    setLoading(true);
-    setFailed(false);
-    image.onload = async () => {
-      // Decode before replacing the visible layer; the old background remains
-      // available if this asset cannot load or a later choice supersedes it.
-      try { await image.decode(); } catch { /* onload already confirmed pixels. */ }
-      if (cancelled) return;
+    const commit = (raster: WallpaperRaster, failed: boolean) => {
+      if (controller.signal.aborted) { raster.release(); return; }
+      const next: PreparedWallpaper = { ...raster, id: nextScene.id, key };
       const previous = currentRef.current;
       const transitionMs = preferencesRef.current.transitionSeconds * 1000;
       const animate = transitionMs > 0 && previous && previous.id !== nextScene.id && !document.hidden &&
         !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-      currentRef.current = nextScene;
-      setBackdrop({ current: nextScene, previous: animate ? previous : null, transitionMs });
+      assetsRef.current.add(next);
+      currentRef.current = next;
+      const desired = { current: next, previous: animate ? previous : null, transitionMs };
+      desiredBackdropRef.current = desired;
+      setBackdrop(desired);
       setLoading(false);
-      if (animate) fadeTimer = window.setTimeout(() => {
-        if (!cancelled) setBackdrop({ current: nextScene, previous: null, transitionMs: 0 });
-      }, transitionMs);
+      setFailed(failed);
     };
-    image.onerror = () => {
-      if (!cancelled) { setLoading(false); setFailed(true); }
-    };
-    image.src = nextScene.src;
+    // Coalesce sliders before decoding/processing. Heavy work stays in a worker.
+    const timer = window.setTimeout(() => {
+      if (controller.signal.aborted) return;
+      setLoading(true);
+      setFailed(false);
+      image.onload = async () => {
+        try {
+          await image.decode();
+          if (controller.signal.aborted) return;
+          const rasterizer = rasterizerRef.current;
+          if (!rasterizer) throw new Error("Wallpaper worker unavailable");
+          const raster = await rasterizer.prepare(image, {
+            ...viewport, brightness: preferences.brightness,
+            backgroundBlur: preferences.backgroundBlur, glassBlur: preferences.glassBlur
+          }, controller.signal);
+          commit(raster, false);
+        } catch {
+          if (!controller.signal.aborted) {
+            // Keep existing scenery on processing failure. On first entry use
+            // the original image, without re-enabling expensive CSS filters.
+            if (!currentRef.current) commit({ src: nextScene.src, glassSrc: null, release: () => {} }, true);
+            else { setLoading(false); setFailed(true); }
+          }
+        }
+      };
+      image.onerror = () => {
+        if (!controller.signal.aborted) { setLoading(false); setFailed(true); }
+      };
+      image.src = nextScene.src;
+    }, 120);
     return () => {
-      cancelled = true;
+      controller.abort();
+      window.clearTimeout(timer);
       image.onload = null;
       image.onerror = null;
       image.removeAttribute("src");
-      if (fadeTimer !== undefined) window.clearTimeout(fadeTimer);
     };
-  }, [enabled, preferences.sceneId, retryKey]);
+  }, [enabled, visible, viewport, preferences.sceneId, preferences.brightness, preferences.backgroundBlur, preferences.glassBlur, retryKey]);
 
   // Warm only the next scene, not all thirteen decoded images at startup.
   useEffect(() => {
@@ -126,7 +209,7 @@ export function SaberWallpaperProvider({ enabled, language, children }: {
     const image = new window.Image();
     image.src = SABER_WALLPAPERS[(index + 1) % SABER_WALLPAPERS.length].src;
     return () => image.removeAttribute("src");
-  }, [enabled, visible, preferences.automatic, preferences.rotationOrder, backdrop.current]);
+  }, [enabled, visible, preferences.automatic, preferences.rotationOrder, backdrop.current?.id]);
 
   // Health/transfer updates in the parent must not notify every scenery
   // consumer when none of the actual appearance state has changed.
@@ -151,12 +234,53 @@ export function SaberAppearanceSurface({ activePanel, children }: { activePanel:
   const preferences = state?.preferences;
   const style = state?.enabled && preferences ? {
     "--saber-sidebar-opacity": preferences.sidebarOpacity / 100,
-    "--saber-terminal-opacity": preferences.terminalOpacity / 100,
-    "--saber-glass-blur": `${preferences.glassBlur}px`,
-    "--saber-wallpaper-brightness": preferences.brightness / 100,
-    "--saber-wallpaper-blur": `${preferences.backgroundBlur}px`
+    "--saber-terminal-opacity": preferences.terminalOpacity / 100
   } as CSSProperties : undefined;
   return <div className="cockpit-shell" data-active-panel={activePanel} style={style}>{children}</div>;
+}
+
+function PreparedGlassLayer({ children }: { children: ReactNode }) {
+  const layerRef = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const layer = layerRef.current;
+    const root = layer?.closest(".cockpit-shell");
+    if (!layer || !root) return;
+    const panels = [...root.querySelectorAll<HTMLElement>(".cockpit-module, .cockpit-transfer, .cockpit-terminal")];
+    let frame: number | null = null;
+    const measure = () => {
+      frame = null;
+      const paths = panels.flatMap((panel) => {
+        const rect = panel.getBoundingClientRect();
+        if (rect.width <= 0 || rect.height <= 0) return [];
+        const style = getComputedStyle(panel);
+        if (style.visibility === "hidden") return [];
+        const { x, y, width: w, height: h } = rect;
+        const r = Math.min(parseFloat(style.borderTopLeftRadius) || 0, w / 2, h / 2);
+        return [`M${x + r} ${y}H${x + w - r}Q${x + w} ${y} ${x + w} ${y + r}V${y + h - r}Q${x + w} ${y + h} ${x + w - r} ${y + h}H${x + r}Q${x} ${y + h} ${x} ${y + h - r}V${y + r}Q${x} ${y} ${x + r} ${y}Z`];
+      });
+      // One shared image, clipped to the panels. No per-panel filtered surface.
+      layer.style.clipPath = paths.length ? `path("${paths.join(" ")}")` : "inset(100%)";
+    };
+    const schedule = () => { if (frame === null) frame = requestAnimationFrame(measure); };
+    const observer = new ResizeObserver(schedule);
+    observer.observe(root);
+    const scene = root.querySelector(".cockpit-scene");
+    if (scene) observer.observe(scene);
+    panels.forEach((panel) => observer.observe(panel));
+    // Dock changes can reposition equal-sized panels without resizing them.
+    // Observe only the shell attribute, never the terminal's busy DOM subtree.
+    const attributes = new MutationObserver(schedule);
+    attributes.observe(root, { attributes: true, attributeFilter: ["data-active-panel"] });
+    window.addEventListener("resize", schedule);
+    measure();
+    return () => {
+      observer.disconnect();
+      attributes.disconnect();
+      window.removeEventListener("resize", schedule);
+      if (frame !== null) cancelAnimationFrame(frame);
+    };
+  }, []);
+  return <div ref={layerRef} className="saber-wallpaper__glass">{children}</div>;
 }
 
 export const SaberWallpaperBackdrop = memo(function SaberWallpaperBackdrop() {
@@ -166,7 +290,11 @@ export const SaberWallpaperBackdrop = memo(function SaberWallpaperBackdrop() {
   return (
     <div className="saber-wallpaper" aria-hidden="true" style={{ "--saber-wallpaper-fade-duration": `${transitionMs}ms` } as CSSProperties}>
       {previous ? <img className="saber-wallpaper__image" alt="" draggable={false} src={previous.src} /> : null}
-      {current ? <img key={current.id} className={`saber-wallpaper__image${previous ? " is-entering" : ""}`} alt="" draggable={false} src={current.src} /> : null}
+      {current ? <img key={current.key} className={`saber-wallpaper__image${previous ? " is-entering" : ""}`} alt="" draggable={false} src={current.src} /> : null}
+      <PreparedGlassLayer>
+        {previous?.glassSrc ? <img className="saber-wallpaper__image" alt="" draggable={false} src={previous.glassSrc} /> : null}
+        {current?.glassSrc ? <img key={current.key} className={`saber-wallpaper__image${previous ? " is-entering" : ""}`} alt="" draggable={false} src={current.glassSrc} /> : null}
+      </PreparedGlassLayer>
     </div>
   );
 });

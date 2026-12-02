@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useRef } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef } from "react";
 import type {
   ChangeEventHandler,
   DragEventHandler,
@@ -34,6 +34,7 @@ interface SessionsItemView {
 }
 
 interface SessionsInspectorSectionProps {
+  compactChrome?: boolean;
   activeGroupLabel: string | null;
   activeContext:
     | {
@@ -138,6 +139,10 @@ interface SftpExplorerEntryView {
 }
 
 interface SftpExplorerSectionProps {
+  compactChrome?: boolean;
+  compactEntrySummaryLabel?: string;
+  compactDirectorySizeLabel?: string;
+  entryIds?: string[];
   allVisibleEntriesSelected: boolean;
   bindingTabTitle: string | null;
   deleteProgressLabel: string | null;
@@ -345,6 +350,7 @@ const SftpEntryRow = memo(function SftpEntryRow({
 });
 
 export const SessionsInspectorSection = memo(function SessionsInspectorSection({
+  compactChrome = false,
   activeGroupLabel,
   activeContext,
   emptyStateLabel,
@@ -410,6 +416,11 @@ export const SessionsInspectorSection = memo(function SessionsInspectorSection({
               </span>
             ) : null}
           </div>
+          {compactChrome ? (
+            <span className="hint session-explorer__location" title={activeGroupLabel ?? "Groups"}>
+              {activeGroupLabel ?? "Groups"}
+            </span>
+          ) : null}
           <div className="session-panel__heading-actions">
             <button
               aria-label="Open settings"
@@ -422,11 +433,11 @@ export const SessionsInspectorSection = memo(function SessionsInspectorSection({
             </button>
           </div>
         </div>
-        <div className="panel__subheading">
-          <span className="hint session-explorer__location">
+        {!compactChrome ? <div className="panel__subheading">
+          <span className="hint session-explorer__location" title={activeGroupLabel ?? "Groups"}>
             {activeGroupLabel ? `Group: ${activeGroupLabel}` : "Groups"}
           </span>
-        </div>
+        </div> : null}
       </div>
       {loading && groups.length === 0 && sessions.length === 0 ? (
         <p className="hint workbench-section__status">Loading sessions...</p>
@@ -480,7 +491,12 @@ export const SessionsInspectorSection = memo(function SessionsInspectorSection({
             </span>
           </div>
         ) : null}
-        <div className="session-filter-bar">
+        <div className={`session-filter-bar${compactChrome && isGroupView ? " has-back" : ""}`}>
+          {compactChrome && isGroupView ? (
+            <button aria-label="Back to groups" className="icon-button session-explorer__back" onClick={onBackToGroups} title="Back to groups" type="button">
+              <UiIcon name="chevronLeft" />
+            </button>
+          ) : null}
           <input
             className="session-filter-input"
             onChange={onFilterQueryChange}
@@ -494,7 +510,7 @@ export const SessionsInspectorSection = memo(function SessionsInspectorSection({
             title={favoritesOnly ? "Show all" : "Favorites only"}
             type="button"
           >
-            {favoritesOnly ? "Favorites" : "All"}
+            {compactChrome ? favoritesOnly ? "★" : "☆" : favoritesOnly ? "Favorites" : "All"}
           </button>
         </div>
         {!isGroupView ? (
@@ -518,7 +534,7 @@ export const SessionsInspectorSection = memo(function SessionsInspectorSection({
           </>
         ) : (
           <>
-            <button
+            {!compactChrome ? <button
               aria-label="Back to groups"
               className="icon-button session-explorer__back"
               onClick={onBackToGroups}
@@ -526,7 +542,7 @@ export const SessionsInspectorSection = memo(function SessionsInspectorSection({
               type="button"
             >
               <UiIcon name="chevronLeft" />
-            </button>
+            </button> : null}
             {emptyStateLabel ? <p className="hint workbench-section__status">{emptyStateLabel}</p> : null}
             <div className="workbench-list-shell session-explorer__list-shell">
               <ul className="session-list">
@@ -554,6 +570,9 @@ export const SessionsInspectorSection = memo(function SessionsInspectorSection({
 });
 
 export const SftpExplorerSection = memo(function SftpExplorerSection({
+  compactChrome = false,
+  compactEntrySummaryLabel,
+  compactDirectorySizeLabel,
   allVisibleEntriesSelected,
   bindingTabTitle,
   deleteProgressLabel,
@@ -590,25 +609,31 @@ export const SftpExplorerSection = memo(function SftpExplorerSection({
   typeFilter,
   visibleEntrySummaryLabel,
   onViewModeChange,
-  viewMode
+  viewMode,
+  entryIds,
 }: SftpExplorerSectionProps) {
-  const entryMapRef = useRef(new Map<string, SftpExplorerEntryView>());
+  const entryMapRef = useRef({ entries, indices: new Map<string, number>() });
   const scrollContainerRef = useRef<HTMLDivElement | null>(null);
-  entryMapRef.current = new Map(entries.map((entry) => [entry.id, entry]));
+  const indices = useMemo(() => new Map((entryIds ?? entries.map((entry) => entry.id)).map((id, index) => [id, index])), [entryIds, entries]);
+  entryMapRef.current = { entries, indices };
+  const findEntry = useCallback((id: string) => {
+    const index = entryMapRef.current.indices.get(id);
+    return index === undefined ? undefined : entryMapRef.current.entries[index];
+  }, []);
   const useVirtualRows = entries.length >= 160;
 
   const handleEntryClick = useCallback((event: MouseEvent<HTMLDivElement>, id: string) => {
-    entryMapRef.current.get(id)?.onClick(event);
+    findEntry(id)?.onClick(event);
   }, []);
   const handleEntryContextMenu = useCallback((event: MouseEvent<HTMLDivElement>, id: string) => {
-    entryMapRef.current.get(id)?.onContextMenu(event);
+    findEntry(id)?.onContextMenu(event);
   }, []);
   const handleEntryDoubleClick = useCallback((event: MouseEvent<HTMLDivElement>, id: string) => {
-    entryMapRef.current.get(id)?.onDoubleClick(event);
+    findEntry(id)?.onDoubleClick(event);
   }, []);
   const handleEntryOpenDirectory = useCallback(
     (event: MouseEvent<HTMLButtonElement>, id: string) => {
-      entryMapRef.current.get(id)?.onOpenDirectory?.(event);
+      findEntry(id)?.onOpenDirectory?.(event);
     },
     []
   );
@@ -644,12 +669,15 @@ export const SftpExplorerSection = memo(function SftpExplorerSection({
     <section className="panel__section panel__section--sftp workbench-section workbench-section--sftp">
       <div className="panel__heading panel__heading--inspector">
         <div className="panel__heading-main">
-          <h2>
+          <h2 title="SFTP FILES">
             <UiIcon name="sftp" />
-            SFTP
+            {compactChrome ? "SFTP FILES" : "SFTP"}
           </h2>
           <div className="panel__heading-actions sftp-view-mode-toggle" role="group" aria-label="SFTP view mode">
             <button
+              aria-label="Compact view"
+              aria-pressed={viewMode === "compact"}
+              title="Compact view"
               className={
                 viewMode === "compact"
                   ? "secondary-button secondary-button--small is-active"
@@ -658,9 +686,12 @@ export const SftpExplorerSection = memo(function SftpExplorerSection({
               onClick={() => onViewModeChange("compact")}
               type="button"
             >
-              Compact
+              {compactChrome ? <UiIcon name="menu" /> : null}<span>Compact</span>
             </button>
             <button
+              aria-label="Detailed view"
+              aria-pressed={viewMode === "details"}
+              title="Detailed view"
               className={
                 viewMode === "details"
                   ? "secondary-button secondary-button--small is-active"
@@ -669,17 +700,17 @@ export const SftpExplorerSection = memo(function SftpExplorerSection({
               onClick={() => onViewModeChange("details")}
               type="button"
             >
-              Details
+              {compactChrome ? <UiIcon name="fileOpening" /> : null}<span>Details</span>
             </button>
           </div>
         </div>
       </div>
       {bindingTabTitle ? (
         <>
-          <p className="hint sftp-binding">
+          {!compactChrome ? <p className="hint sftp-binding">
             Bound to tab: <strong title={bindingTabTitle}>{bindingTabTitle}</strong>
-          </p>
-          <div className="sftp-toolbar">
+          </p> : null}
+          <div className="sftp-toolbar" title={compactChrome ? `Bound to tab: ${bindingTabTitle}` : undefined}>
             <input
               className="sftp-path-input"
               onChange={onPathChange}
@@ -809,7 +840,7 @@ export const SftpExplorerSection = memo(function SftpExplorerSection({
                     }
                     count={entries.length}
                     estimateSize={viewMode === "compact" ? 16 : 18}
-                    getKey={(index) => entries[index]?.id ?? `sftp-row-${index}`}
+                    getKey={(index) => entryIds?.[index] ?? entries[index]?.id ?? `sftp-row-${index}`}
                     overscan={16}
                     renderRow={(index) => renderEntryRow(entries[index])}
                     scrollRef={scrollContainerRef}
@@ -874,8 +905,8 @@ export const SftpExplorerSection = memo(function SftpExplorerSection({
             </p>
           ) : null}
           <div className="sftp-summary">
-            <p className="hint sftp-summary__item">{entrySummaryLabel}</p>
-            <p className="hint sftp-summary__item">{directorySizeLabel}</p>
+            <p className="hint sftp-summary__item" title={entrySummaryLabel}>{compactChrome ? compactEntrySummaryLabel ?? entrySummaryLabel : entrySummaryLabel}</p>
+            <p className="hint sftp-summary__item" title={directorySizeLabel}>{compactChrome ? compactDirectorySizeLabel ?? directorySizeLabel : directorySizeLabel}</p>
           </div>
         </>
       ) : (

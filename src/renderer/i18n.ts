@@ -467,6 +467,8 @@ const SIMPLIFIED_CHINESE_TEXT: Record<string, string> = {
   "Ungrouped": "未分组",
   "SFTP view mode": "SFTP 视图模式",
   "Compact": "紧凑",
+  "Compact view": "紧凑视图",
+  "Detailed view": "详细视图",
   "Details": "详情",
   "View": "查看",
   "Go to parent directory": "前往上级目录",
@@ -1373,6 +1375,10 @@ const SIMPLIFIED_CHINESE_REPLACEMENTS: TextReplacement[] = [
   {
     pattern: /^Current directory size: (.+)$/u,
     replace: (_match, size) => `当前目录大小：${size}`
+  },
+  {
+    pattern: /^(\d+) files · (\d+) folders$/u,
+    replace: (_match, files, folders) => `${files} 个文件 · ${folders} 个目录`
   },
   {
     pattern: /^Deleting (directory|file) "(.+)"\.\.\.$/u,

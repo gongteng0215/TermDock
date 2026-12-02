@@ -6,6 +6,7 @@ import type {
   AppInlineHintPanelProps,
   TransferDockProps
 } from "./components/workbench-shell";
+import type { TransferProgressSource } from "./transfer-progress-source";
 import type {
   DangerousCommandApprovalScopeId,
   DangerousCommandApprovalState
@@ -165,6 +166,7 @@ interface BuildTransferDockPanelPropsArgs<TTransfer>
   getTransferId: (transfer: TTransfer) => string;
   getTransferName: (transfer: TTransfer) => string;
   getTransferProgressLabel: (transfer: TTransfer) => string;
+  getTransferProgressSource?: (id: string) => TransferProgressSource;
   getTransferStatus: (transfer: TTransfer) => string;
   getTransferTimeLabel: (transfer: TTransfer) => string | null;
   onCancelTransferAction: (transfer: TTransfer) => Promise<void>;
@@ -180,6 +182,7 @@ export function buildTransferDockPanelProps<TTransfer>({
   getTransferId,
   getTransferName,
   getTransferProgressLabel,
+  getTransferProgressSource,
   getTransferStatus,
   getTransferTimeLabel,
   onCancelTransferAction,
@@ -204,6 +207,7 @@ export function buildTransferDockPanelProps<TTransfer>({
         void onCancelTransferAction(transfer);
       },
       progressLabel: getTransferProgressLabel(transfer),
+      liveProgress: getTransferProgressSource?.(getTransferId(transfer)),
       status: getTransferStatus(transfer),
       timeLabel: getTransferTimeLabel(transfer),
       transferId: getTransferId(transfer)

@@ -8,10 +8,16 @@ import {
   useEffect,
   useMemo,
   useRef,
-  useState
+  useState,
+  useSyncExternalStore
 } from "react";
 
 import packageJson from "../../package.json";
+import { createPendingRestoreDependencySelector } from "./pending-restore-dependency";
+import { performanceMetrics } from "../shared/performance-metrics";
+import { TransferStore, type RuntimeTransfer } from "./stores/transfer-store";
+import type { TransferProgressSource } from "./transfer-progress-source";
+import { TransferHistoryPersistence, readTransferHistoryMirror } from "./transfer-history-persistence";
 
 import type {
   SessionCreateInput,
@@ -714,12 +720,7 @@ function createDefaultHotkeyPreferences(): HotkeyPreferences {
   };
 }
 
-interface SftpTransferItem extends SftpTransferEvent {
-  createdAt: number;
-  updatedAt: number;
-  batchId?: string;
-  sessionId?: string;
-}
+type SftpTransferItem = RuntimeTransfer;
 
 interface SftpTransferHistoryItem {
   key: string;
@@ -3743,7 +3744,8 @@ function readSftpTransferHistory(): SftpTransferHistoryItem[] {
     return [];
   }
   try {
-    const rawValue = window.localStorage.getItem(SFTP_TRANSFER_HISTORY_STORAGE_KEY);
+    const mirror = readTransferHistoryMirror(SFTP_TRANSFER_HISTORY_STORAGE_KEY);
+    const rawValue = mirror ? JSON.stringify(mirror.items) : window.localStorage.getItem(SFTP_TRANSFER_HISTORY_STORAGE_KEY);
     if (!rawValue) {
       return [];
     }
@@ -5277,10 +5279,33 @@ export function App() {
   const [selectedSftpPath, setSelectedSftpPath] = useState<string | null>(null);
   const [selectedSftpPaths, setSelectedSftpPaths] = useState<string[]>([]);
   const sftpSelectionAnchorPathRef = useRef<string | null>(null);
-  const [sftpTransfers, setSftpTransfers] = useState<SftpTransferItem[]>([]);
+  const transferStore = useMemo(() => new TransferStore(), []);
+  const sftpTransfers = useSyncExternalStore(
+    transferStore.subscribeControl, transferStore.getControlSnapshot, transferStore.getControlSnapshot
+  );
+  const setSftpTransfers = transferStore.setTransfers;
+  const getTransferProgressSource = useCallback((id: string): TransferProgressSource => ({
+    subscribe: (listener) => transferStore.subscribeTransfer(id, listener),
+    getSnapshot: () => transferStore.getTransfer(id),
+    formatProgress: formatTransferProgress,
+    formatTimestamp: formatTransferTimestamp
+  }), [transferStore]);
+  const [pendingRestoreHydrated, setPendingRestoreHydrated] = useState(false);
+  const [pendingRestorePersistenceEpoch, setPendingRestorePersistenceEpoch] = useState(0);
+  const selectPendingRestoreDependency = useMemo(createPendingRestoreDependencySelector, []);
+  const pendingRestoreTransferDependency = selectPendingRestoreDependency(sftpTransfers);
   const [transferHistory, setTransferHistory] = useState<SftpTransferHistoryItem[]>(
     () => readSftpTransferHistory()
   );
+  const historyPersistenceApiRef = useRef(storageApi);
+  historyPersistenceApiRef.current = storageApi;
+  const historyPersistence = useMemo(() => new TransferHistoryPersistence(
+    () => historyPersistenceApiRef.current, SFTP_TRANSFER_HISTORY_STORAGE_KEY
+  ), []);
+  useEffect(() => {
+    historyPersistence.writer.resume();
+    return () => historyPersistence.writer.pause();
+  }, [historyPersistence]);
   const transferSqliteHydratedRef = useRef(false);
   const [pendingTransferRestoreItems, setPendingTransferRestoreItems] = useState<
     PendingTransferRestoreItem[]
@@ -5453,7 +5478,9 @@ export function App() {
   const sftpListGenerationRef = useRef(0);
   const sftpTransferRefreshTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const sftpTransferRefreshPathRef = useRef<{ tabId: string; path: string } | null>(null);
-  const sftpTransfersRef = useRef<SftpTransferItem[]>([]);
+  const sftpTransfersRef = useMemo(() => ({
+    get current() { return transferStore.getSnapshot(); }
+  }), [transferStore]);
   const transferHistoryRef = useRef<SftpTransferHistoryItem[]>([]);
   const portForwardsRef = useRef<PortForwardRecord[]>([]);
   const connectionPreferencesRef = useRef<ConnectionPreferences>(connectionPreferences);
@@ -8653,7 +8680,7 @@ export function App() {
       if (totalFailed <= 0) {
         return undefined;
       }
-      const failedItems = sftpTransfers
+      const failedItems = sftpTransfersRef.current
         .filter(
           (transfer) =>
             transfer.tabId === tabId &&
@@ -8679,7 +8706,7 @@ export function App() {
         remaining > 0 ? `\n... ${remaining} more failed item(s) not shown.` : "";
       return `Failed items (${failedItems.length}/${totalFailed} shown):\n${lines.join("\n")}${remainingHint}`;
     },
-    [sftpTransfers]
+    [sftpTransfersRef]
   );
   useSftpTransferBatchNotifications({
     activeDownloadBatchProgress,
@@ -8926,6 +8953,7 @@ export function App() {
   }, []);
 
   const flushSftpTransferEvents = useCallback(() => {
+    const performanceStarted = performanceMetrics.start();
     if (sftpTransferFlushHandleRef.current !== null) {
       window.clearTimeout(sftpTransferFlushHandleRef.current);
       sftpTransferFlushHandleRef.current = null;
@@ -8961,8 +8989,8 @@ export function App() {
       };
     };
     const updates: SftpTransferItem[] = events.map((event) => ({ ...event, createdAt: now, updatedAt: now }));
-    // Compute history outside React state updaters: React can defer/replay those
-    // updaters, so collecting side effects inside them can lose/duplicate history.
+    // Keep durable-history effects separate from the live entity merge. Only
+    // control changes notify App; ordinary byte progress stays in the store.
     for (const item of updates) {
       const candidate = buildHistoryCandidate(item);
       if (candidate) historyCandidates.push(candidate);
@@ -8995,7 +9023,8 @@ export function App() {
         .slice(0, 160);
     });
     appendTransferHistoryCandidates(historyCandidates);
-  }, [appendTransferHistoryCandidates]);
+    performanceMetrics.finish("transfer.flush.ms", performanceStarted);
+  }, [appendTransferHistoryCandidates, setSftpTransfers]);
 
   const applySftpTransferEvent = useCallback(
     (event: SftpTransferEvent & { batchId?: string }) => {
@@ -9611,10 +9640,6 @@ export function App() {
   }, [dangerousCommandGuardPreferences]);
 
   useEffect(() => {
-    sftpTransfersRef.current = sftpTransfers;
-  }, [sftpTransfers]);
-
-  useEffect(() => {
     transferHistoryRef.current = transferHistory;
   }, [transferHistory]);
 
@@ -9969,38 +9994,36 @@ export function App() {
   }, [dualWriteAppPreference, sessionTransferConflictStrategyState]);
 
   useEffect(() => {
-    try {
-      window.localStorage.setItem(
-        SFTP_TRANSFER_HISTORY_STORAGE_KEY,
-        JSON.stringify(transferHistory)
-      );
-    } catch {
-      // Ignore storage failures; runtime settings still apply for this launch.
-    }
-    if (!transferSqliteHydratedRef.current || !storageApi?.replaceTransferHistory) {
-      return;
-    }
-    void storageApi.replaceTransferHistory(transferHistory).catch(() => {
-      // Best-effort SQLite dual-write; localStorage remains the soak-period fallback.
-    });
-  }, [storageApi, transferHistory]);
+    if (pendingRestoreHydrated) historyPersistence.writer.request(transferHistory);
+  }, [historyPersistence, pendingRestoreHydrated, transferHistory]);
 
   useEffect(() => {
     if (!storageApi?.getTransferHistory || !storageApi.getPendingTransferRestore) {
       transferSqliteHydratedRef.current = true;
+      setPendingRestoreHydrated(true);
       return;
     }
     let cancelled = false;
     void (async () => {
       try {
-        const [remoteHistory, remotePending] = await Promise.all([
-          storageApi.getTransferHistory(),
+        const [historyState, remotePending] = await Promise.all([
+          storageApi.getTransferHistoryState ? storageApi.getTransferHistoryState() :
+            storageApi.getTransferHistory().then((items) => ({ revision: 0, generation: 0, items })),
           storageApi.getPendingTransferRestore()
         ]);
         if (cancelled) {
           return;
         }
-        if (Array.isArray(remoteHistory) && remoteHistory.length > 0) {
+        historyPersistence.hydrate(historyState);
+        const mirror = readTransferHistoryMirror(SFTP_TRANSFER_HISTORY_STORAGE_KEY);
+        const recoverMirror = mirror && historyState && (mirror.generation === historyState.generation ||
+          mirror.generation === null && historyState.revision === 0);
+        if (mirror && historyState && !recoverMirror) {
+          try { window.localStorage.removeItem(`${SFTP_TRANSFER_HISTORY_STORAGE_KEY}.mirror.v1`); }
+          catch { /* A failed cache cleanup must not bypass the authoritative SQLite state. */ }
+        }
+        const remoteHistory = recoverMirror && mirror ? mirror.items : historyState?.items ?? [];
+        if (Array.isArray(remoteHistory) && (remoteHistory.length > 0 || (historyState?.revision ?? 0) > 0)) {
           const normalized = remoteHistory
             .map((row) => {
               if (!row || typeof row !== "object") {
@@ -10063,13 +10086,13 @@ export function App() {
             .filter((entry): entry is SftpTransferHistoryItem => entry !== null)
             .sort((left, right) => right.updatedAt - left.updatedAt)
             .slice(0, MAX_SFTP_TRANSFER_HISTORY);
-          if (normalized.length > 0) {
-            setTransferHistory(normalized);
-          }
+          setTransferHistory(normalized);
         } else {
           const localHistory = readSftpTransferHistory();
           if (localHistory.length > 0) {
-            await storageApi.replaceTransferHistory(localHistory).catch(() => undefined);
+            // The new writer migrates local-only history through a revisioned
+            // patch; legacy preloads retain the full replacement path.
+            if (!storageApi.patchTransferHistory) await storageApi.replaceTransferHistory(localHistory).catch(() => undefined);
           }
         }
 
@@ -10090,13 +10113,14 @@ export function App() {
       } finally {
         if (!cancelled) {
           transferSqliteHydratedRef.current = true;
+          setPendingRestoreHydrated(true);
         }
       }
     })();
     return () => {
       cancelled = true;
     };
-  }, [storageApi]);
+  }, [storageApi, historyPersistence]);
 
   useEffect(() => {
     try {
@@ -12792,6 +12816,13 @@ export function App() {
 
   const applyImportedAppBackupState = useCallback(
     (state: TermDockAppBackupState) => {
+      const historyImportGeneration = historyPersistence.hydrate(null);
+      try { window.localStorage.removeItem(`${SFTP_TRANSFER_HISTORY_STORAGE_KEY}.mirror.v1`); } catch { /* SQLite remains authoritative after import. */ }
+      if (storageApi?.getTransferHistoryState) {
+        void storageApi.getTransferHistoryState().then((base) => {
+          historyPersistence.supplyBase(base, historyImportGeneration);
+        }).catch(() => undefined);
+      }
       try {
         window.localStorage.setItem(
           SFTP_TRANSFER_HISTORY_STORAGE_KEY,
@@ -12837,8 +12868,10 @@ export function App() {
         // Best-effort localStorage mirror after SQLite restore.
       }
 
-      setTransferHistory(readSftpTransferHistory());
-      setPendingTransferRestoreItems(readPendingTransferRestoreItems());
+      setTransferHistory(state.transferHistory);
+      setPendingTransferRestoreItems(normalizePendingTransferRestoreItems(state.transferPendingRestore));
+      setPendingTransferRestoreResolved(state.transferPendingRestore.length === 0);
+      setPendingRestorePersistenceEpoch((epoch) => epoch + 1);
       setDisconnectReports(readDisconnectReportHistory());
       setPortForwardEventHistory(readPortForwardEventHistory());
       setSessionQuickProfiles(normalizePersistedSessionQuickProfiles(state.quickProfiles));
@@ -12873,7 +12906,9 @@ export function App() {
     },
     [
       setCommandSnippetGroups,
-      setCommandSnippetScopedValues
+      setCommandSnippetScopedValues,
+      historyPersistence,
+      storageApi
     ]
   );
 
@@ -12962,6 +12997,7 @@ export function App() {
           ? "Exporting durable SQLite state with encrypted credentials."
           : "Exporting durable SQLite state (non-secret)."
       });
+      if (!await historyPersistence.writer.flush()) throw new Error("Transfer history has not finished saving. Please try exporting again.");
       const result = await storageApi.exportAppBackup({
         appVersion: APP_VERSION,
         includeCredentials,
@@ -13018,7 +13054,8 @@ export function App() {
     startOperationCenterAppJob,
     storageApi,
     systemApi,
-    writeAppLog
+    writeAppLog,
+    historyPersistence
   ]);
 
   const importAppBackup = useCallback(async () => {
@@ -18554,6 +18591,13 @@ export function App() {
     ]
   );
 
+  const persistPendingRestore = useCallback(async (items: PendingTransferRestoreItem[]) => {
+    if (!storageApi?.replacePendingTransferRestore) return false;
+    const committed = await storageApi.replacePendingTransferRestore(items);
+    // Older preloads returned void on success; a new preload returns false if
+    // SQLite is unavailable. Never mark an unavailable sink as saved.
+    return committed !== false;
+  }, [storageApi]);
   const {
     clearPendingTransferRestoreQueue,
     discardPendingTransferRestoreQueue,
@@ -18570,17 +18614,14 @@ export function App() {
     sessionsRef,
     setPendingTransferRestoreItems,
     setPendingTransferRestoreResolved,
-    sftpTransfersDependency: sftpTransfers,
+    sftpTransfersDependency: pendingRestoreTransferDependency,
+    persistenceReady: pendingRestoreHydrated,
+    persistenceEpoch: pendingRestorePersistenceEpoch,
     showAppAlert,
     showAppConfirm,
     showTransferDockNotice,
     storageKey: SFTP_TRANSFER_PENDING_RESTORE_STORAGE_KEY,
-    persistPendingRestore: (items) => {
-      if (!storageApi?.replacePendingTransferRestore) {
-        return;
-      }
-      void storageApi.replacePendingTransferRestore(items).catch(() => undefined);
-    },
+    persistPendingRestore,
     terminalTabsDependency: terminalTabs,
     terminalTabsRef
   });
@@ -19814,6 +19855,7 @@ export function App() {
         failedUploadRetryCandidateCount: failedUploadRetryCandidates.length,
         formatTransferProgress,
         formatTransferTimestamp,
+        getTransferProgressSource,
         hasOperationCenterActivity,
         isActiveDownloadQueuePaused,
         isActiveUploadQueuePaused,

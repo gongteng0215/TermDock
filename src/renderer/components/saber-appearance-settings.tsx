@@ -141,7 +141,7 @@ export function SaberAppearanceSettings({ children }: { children?: ReactNode }) 
               <AppearanceSlider id={`${id}-sidebar`} label="Files / Sessions transparency" value={100 - preferences.sidebarOpacity} onChange={(value) => state.update({ sidebarOpacity: 100 - value })} />
               <AppearanceSlider id={`${id}-terminal`} label="Terminal transparency" value={100 - preferences.terminalOpacity} onChange={(value) => state.update({ terminalOpacity: 100 - value })} />
               <AppearanceSlider id={`${id}-glass`} label="Glass blur" value={preferences.glassBlur} max={12} step={0.5} unit=" px" onChange={(glassBlur) => state.update({ glassBlur })} />
-              <p className="saber-settings__hint">Higher transparency reveals more scenery.</p>
+              <p className="saber-settings__hint">Higher transparency reveals more scenery. Glass blur softens the scenery behind panels.</p>
             </fieldset>
             {children ? <fieldset><legend>Companion and music</legend><div className="saber-settings__companion">{children}</div></fieldset> : null}
             <p className={`saber-settings__status${failed ? " is-error" : ""}`} role="status">{status}</p>

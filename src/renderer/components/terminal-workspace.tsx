@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type MouseEvent } from "react";
 import { createPortal } from "react-dom";
+import { performanceMetrics } from "../../shared/performance-metrics";
+import { readTerminalOutputText, TERMINAL_SCROLLBACK_LINES } from "../terminal-output-text";
 import { X } from "lucide-react";
 
 import { FitAddon } from "@xterm/addon-fit";
@@ -131,6 +133,16 @@ interface TerminalInstance {
   appliedEditorStyleSignature: string | null;
   lastSentCols: number | null;
   lastSentRows: number | null;
+  pendingOutputWrites: number;
+  followOutput: boolean;
+  commandCompletionPending?: boolean;
+  lastActivityStatus?: TerminalActivity["status"];
+}
+
+function followParsedOutput(instance: TerminalInstance): void {
+  if (instance.followOutput && instance.pendingOutputWrites === 0 && instance.terminal.buffer.active.type === "normal") {
+    instance.terminal.scrollToBottom();
+  }
 }
 
 interface AlternateEditorModeProbe {
@@ -1270,6 +1282,8 @@ export function TerminalWorkspace({
         return;
       }
       instance.terminal.clearSelection();
+      instance.followOutput = true;
+      instance.commandCompletionPending = true;
       instance.terminal.scrollToBottom();
       void terminalApi.write(tabId, "\u0003");
       instance.terminal.focus();
@@ -1283,6 +1297,7 @@ export function TerminalWorkspace({
     // Match the menu's local Clear behavior; never send shell commands/keys.
     instance.terminal.clearSelection();
     instance.terminal.clear();
+    instance.followOutput = true;
     instance.terminal.scrollToBottom();
     instance.terminal.focus();
     closeContextMenu();
@@ -1339,6 +1354,29 @@ export function TerminalWorkspace({
     },
     [systemApi]
   );
+
+  const copyingOutputRef = useRef(new Set<string>());
+  const copyAllTerminalOutput = useCallback(async (tabId: string) => {
+    const instance = terminalRefs.current.get(tabId);
+    if (!instance || copyingOutputRef.current.has(tabId)) return;
+    copyingOutputRef.current.add(tabId);
+    try {
+      // A write barrier includes output already delivered to xterm without
+      // waiting for a running script to stop or interfering with its input.
+      await new Promise<void>((resolve, reject) => {
+        const timeout = window.setTimeout(() => reject(new Error("Terminal output is still being processed. Please try copying again.")), 10_000);
+        try { instance.terminal.write("", () => { window.clearTimeout(timeout); resolve(); }); }
+        catch (error) { window.clearTimeout(timeout); reject(error); }
+      });
+      if (terminalRefs.current.get(tabId) !== instance) return;
+      const text = readTerminalOutputText(instance.terminal.buffer.active);
+      if (!await copyText(text)) onError("Copy failed. Clipboard permission may be blocked.");
+    } catch (error) {
+      if (terminalRefs.current.get(tabId) === instance) onError(error instanceof Error ? error.message : "Copying terminal output failed.");
+    } finally {
+      copyingOutputRef.current.delete(tabId);
+    }
+  }, [copyText, onError]);
 
   const copyCommandHistoryEntry = useCallback(
     async (entry: TerminalCommandHistoryEntry) => {
@@ -1524,9 +1562,20 @@ export function TerminalWorkspace({
         return;
       }
       const instance = terminalRefs.current.get(tabId) ?? null;
-      const writeInput = (data: string) => terminalApi.sendInput
-        ? terminalApi.sendInput(tabId, data)
-        : terminalApi.write(tabId, data);
+      const writeInput = (data: string) => {
+        if (instance && instance.terminal.buffer.active.type === "normal" && /[\r\n\u0003]/.test(data)) {
+          instance.followOutput = true;
+          instance.commandCompletionPending = true;
+          instance.terminal.scrollToBottom();
+        }
+        const started = performanceMetrics.start();
+        try {
+          return terminalApi.sendInput ? terminalApi.sendInput(tabId, data) : terminalApi.write(tabId, data);
+        } finally {
+          // Local dispatch only: neither IPC delivery nor remote echo latency.
+          performanceMetrics.finish("terminal.input.dispatch.ms", started);
+        }
+      };
       if (instance?.terminal.buffer.active.type === "alternate") {
         commandInputBufferRef.current.set(tabId, "");
         await writeInput(rawData);
@@ -1624,6 +1673,12 @@ export function TerminalWorkspace({
         isDisabled: (tabId: string) => !hasTerminalSelection(tabId)
       },
       {
+        id: "copy-all-output",
+        label: "Copy All (Alt+Shift+C)",
+        run: (tabId: string) => { void copyAllTerminalOutput(tabId); },
+        isDisabled: (tabId: string) => !terminalRefs.current.has(tabId)
+      },
+      {
         id: "cut",
         label: "Cut",
         run: (tabId: string) => {
@@ -1690,6 +1745,7 @@ export function TerminalWorkspace({
     ],
     [
       clearTerminal,
+      copyAllTerminalOutput,
       copySelectionOrSendInterrupt,
       hasTerminalSelection,
       interruptTerminal,
@@ -1816,16 +1872,43 @@ export function TerminalWorkspace({
 
     const stopListening = terminalApi.onEvent((event) => {
       const instance = terminalRefs.current.get(event.tabId);
+      const acknowledgeOutput = () => {
+        if (event.type === "output" && event.outputGeneration && event.outputSequence !== undefined) {
+          terminalApi.acknowledgeOutput?.(event.tabId, event.outputGeneration, event.outputSequence);
+        }
+      };
       if (!instance) {
+        // The user closed the view. Release this old consumer's budget; no data
+        // is rendered into another tab/instance with a different identity.
+        acknowledgeOutput();
         return;
       }
 
       if (event.type === "output") {
-        instance.terminal.write(event.data);
+        instance.pendingOutputWrites += 1;
+        const started = performanceMetrics.start();
+        if (started !== undefined) {
+          performanceMetrics.record("terminal.output.characters", event.data.length);
+        }
+        instance.terminal.write(event.data, () => {
+          try {
+            performanceMetrics.finish("terminal.output.parse.ms", started);
+            instance.pendingOutputWrites = Math.max(0, instance.pendingOutputWrites - 1);
+            if (terminalRefs.current.get(event.tabId) === instance) followParsedOutput(instance);
+          } finally {
+            acknowledgeOutput();
+          }
+        });
         return;
       }
 
       if (event.type === "activity") {
+        if (event.activity.status === "idle" && (instance.commandCompletionPending || instance.lastActivityStatus === "busy")) {
+          instance.followOutput = true;
+          instance.commandCompletionPending = false;
+          followParsedOutput(instance);
+        }
+        instance.lastActivityStatus = event.activity.status;
         setTabStatuses((previous) => {
           const current = previous[event.tabId];
           if (!current || current.status !== "connected") return previous;
@@ -1848,6 +1931,9 @@ export function TerminalWorkspace({
           return;
         }
         if (event.status === "connected") {
+          instance.lastActivityStatus = undefined;
+          instance.commandCompletionPending = false;
+          instance.followOutput = true;
           clearReconnectState(event.tabId);
           // Direct reconnect actions can create a new PTY without connectTab.
           instance.lastSentCols = null;
@@ -2056,6 +2142,15 @@ export function TerminalWorkspace({
       if (isEditableTarget(event.target)) {
         return;
       }
+      if (event.altKey && event.shiftKey && !event.ctrlKey && !event.metaKey && !event.isComposing && normalizeEventHotkeyKey(event) === "c") {
+        const targetNode = event.target instanceof Node ? event.target : null;
+        const terminalFocused = stageRef.current?.contains(targetNode) || stageRef.current?.contains(document.activeElement);
+        if (!terminalFocused) return;
+        event.preventDefault();
+        event.stopPropagation();
+        if (!event.repeat) void copyAllTerminalOutput(activeTabId);
+        return;
+      }
       if (event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey && normalizeEventHotkeyKey(event) === "k") {
         const targetNode = event.target instanceof Node ? event.target : null;
         const terminalFocused = stageRef.current?.contains(targetNode) || stageRef.current?.contains(document.activeElement);
@@ -2148,6 +2243,7 @@ export function TerminalWorkspace({
   }, [
     activeTabId,
     clearTerminal,
+    copyAllTerminalOutput,
     copySelectionOrSendInterrupt,
     enqueueTerminalWriteTask,
     getActiveInstance,
@@ -2207,7 +2303,7 @@ export function TerminalWorkspace({
         allowTransparency: true,
         convertEol: false,
         cursorBlink: true,
-        scrollback: 5000,
+        scrollback: TERMINAL_SCROLLBACK_LINES,
         fontSize: DEFAULT_TERMINAL_FONT_SIZE,
         lineHeight: DEFAULT_TERMINAL_LINE_HEIGHT,
         fontFamily: DEFAULT_TERMINAL_FONT_FAMILY,
@@ -2230,11 +2326,20 @@ export function TerminalWorkspace({
       });
       const bufferDisposable = terminal.buffer.onBufferChange((buffer) => {
         proposeTabEditorModeRef.current(tab.id, buffer.type === "alternate");
+        const instance = terminalRefs.current.get(tab.id);
+        if (instance && buffer.type === "normal") followParsedOutput(instance);
+      });
+      const scrollDisposable = terminal.onScroll(() => {
+        const instance = terminalRefs.current.get(tab.id);
+        if (instance && instance.pendingOutputWrites === 0 && terminal.buffer.active.viewportY < terminal.buffer.active.baseY) {
+          instance.followOutput = false;
+        }
       });
       const dataDisposable: IDisposable = {
         dispose() {
           inputDisposable.dispose();
           bufferDisposable.dispose();
+          scrollDisposable.dispose();
         }
       };
       proposeTabEditorModeRef.current(tab.id, isTerminalInAlternateScreen(terminal));
@@ -2244,6 +2349,10 @@ export function TerminalWorkspace({
           return;
         }
         if (terminal.buffer.active.type !== "alternate") {
+          if (event.deltaY < 0) {
+            const instance = terminalRefs.current.get(tab.id);
+            if (instance) instance.followOutput = false;
+          }
           return;
         }
         if (terminal.modes.mouseTrackingMode !== "none") {
@@ -2304,6 +2413,8 @@ export function TerminalWorkspace({
         appliedEditorStyleSignature: null,
         lastSentCols: null,
         lastSentRows: null,
+        pendingOutputWrites: 0,
+        followOutput: true,
         removeWheelListener: () => {
           for (const target of wheelTargets) {
             target.removeEventListener("wheel", onWheel, WHEEL_CAPTURE);
@@ -2672,15 +2783,7 @@ export function TerminalWorkspace({
       {/* Escape the terminal panel's isolated stacking context so the modal
           backdrop covers sibling rails, HUD and companion as well. */}
       {isCommandHistoryOpen ? createPortal(
-        <div
-          className="modal-backdrop"
-          onMouseDown={(event) => {
-            if (event.target === event.currentTarget) {
-              closeCommandHistory();
-            }
-          }}
-          role="presentation"
-        >
+        <div className="modal-backdrop" role="presentation">
           <div
             className="modal app-dialog terminal-history-dialog"
             onClick={(event) => event.stopPropagation()}
@@ -2792,15 +2895,7 @@ export function TerminalWorkspace({
         document.querySelector(".app__overlays") ?? document.body
       ) : null}
       {isSearchDialogOpen ? createPortal(
-        <div
-          className="modal-backdrop"
-          onMouseDown={(event) => {
-            if (event.target === event.currentTarget) {
-              closeSearchDialog();
-            }
-          }}
-          role="presentation"
-        >
+        <div className="modal-backdrop" role="presentation">
           <div
             className="modal modal--compact app-dialog"
             onClick={(event) => event.stopPropagation()}

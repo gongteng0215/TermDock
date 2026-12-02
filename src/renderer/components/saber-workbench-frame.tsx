@@ -18,6 +18,11 @@ const elbowRestClip = "polygon(" + [
   [1208, 224], [1218, 232], [1242, 232], [1256, 224],
   [1254, 242], [1248, 247], [1218, 247], [1210, 241]
 ].map(([x, y]) => `${x / 1606 * 100}% ${y / 979 * 100}%`).join(", ") + ")";
+// Only the front lip passes over the cloak. The arm remains above the support.
+const elbowRestFrontClip = "polygon(" + [
+  [1208.9412, 232], [1255.1111, 232], [1254, 242],
+  [1248, 247], [1218, 247], [1210, 241]
+].map(([x, y]) => `${x / 1606 * 100}% ${y / 979 * 100}%`).join(", ") + ")";
 
 export function SaberWorkbenchFrame() {
   return (
@@ -59,6 +64,14 @@ export function SaberWorkbenchFrame() {
         draggable={false}
         src={elbowRestArtwork}
         style={{ clipPath: elbowRestClip }}
+      />
+      <img
+        alt=""
+        aria-hidden="true"
+        className="saber-workbench-elbow-rest saber-workbench-elbow-rest--front"
+        draggable={false}
+        src={elbowRestArtwork}
+        style={{ clipPath: elbowRestFrontClip }}
       />
     </>
   );

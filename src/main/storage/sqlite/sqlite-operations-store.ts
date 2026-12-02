@@ -202,7 +202,17 @@ function normalizeSyncProfile(input: Partial<SyncProfile>): SyncProfile {
 }
 
 export class SqliteOperationsStore {
+  private nextObservationMaintenance = 0;
+  private readonly observationStatements = new Map<string, Database.Statement>();
   constructor(private readonly db: Database.Database) {}
+  private observationStatement(sql: string): Database.Statement {
+    let statement = this.observationStatements.get(sql);
+    if (!statement) {
+      statement = this.db.prepare(sql);
+      this.observationStatements.set(sql, statement);
+    }
+    return statement;
+  }
 
   listTrustedHostKeys(): TrustedHostKey[] {
     return (this.db.prepare("SELECT * FROM trusted_host_keys ORDER BY host COLLATE NOCASE, port").all() as Array<Record<string, unknown>>).map((row) => ({
@@ -384,16 +394,11 @@ export class SqliteOperationsStore {
   appendHealthObservation(observation: HealthObservation): void {
     const normalized = normalizeHealthObservation(observation, observation.sessionId);
     const collectedAt = new Date(normalized.collectedAt).getTime() || Date.now();
-    this.db.prepare("INSERT INTO health_observations (session_id, collected_at, payload_json) VALUES (?, ?, ?)")
+    this.observationStatement("INSERT INTO health_observations (session_id, collected_at, payload_json) VALUES (?, ?, ?)")
       .run(normalized.sessionId, collectedAt, JSON.stringify(normalized));
-    this.db.prepare("DELETE FROM health_observations WHERE collected_at < ?")
-      .run(Date.now() - 24 * 60 * 60 * 1000);
-    this.db.prepare(`DELETE FROM health_observations WHERE id IN (
-      SELECT id FROM health_observations WHERE session_id = ? ORDER BY collected_at DESC LIMIT -1 OFFSET ?
-    )`).run(normalized.sessionId, MAX_HEALTH_OBSERVATIONS_PER_SESSION);
     const bucketAt = Math.floor(collectedAt / (5 * 60 * 1000)) * 5 * 60 * 1000;
     const unhealthy = normalized.connectionState !== "healthy" ? 1 : 0;
-    this.db.prepare(`INSERT INTO health_observation_aggregates (
+    this.observationStatement(`INSERT INTO health_observation_aggregates (
       session_id, bucket_at, sample_count, cpu_sum, memory_sum, disk_sum, load1_sum,
       load5_sum, load15_sum, swap_sum, network_rx_rate_sum, network_tx_rate_sum,
       failed_services_max, unhealthy_count
@@ -426,12 +431,23 @@ export class SqliteOperationsStore {
         normalized.failedServices,
         unhealthy
       );
-    this.db.prepare("DELETE FROM health_observation_aggregates WHERE bucket_at < ?")
-      .run(Date.now() - 30 * 24 * 60 * 60 * 1000);
+    if (Date.now() >= this.nextObservationMaintenance) {
+      const maintenance = this.db.transaction(() => {
+        this.db.prepare("DELETE FROM health_observations WHERE collected_at < ?").run(Date.now() - 24 * 60 * 60 * 1000);
+        this.db.prepare("DELETE FROM health_observation_aggregates WHERE bucket_at < ?").run(Date.now() - 30 * 24 * 60 * 60 * 1000);
+        const prune = this.db.prepare(`DELETE FROM health_observations WHERE id IN (
+          SELECT id FROM health_observations WHERE session_id = ? ORDER BY collected_at DESC LIMIT -1 OFFSET ?
+        )`);
+        const sessions = this.db.prepare("SELECT DISTINCT session_id FROM health_observations").all() as Array<{ session_id: string }>;
+        for (const session of sessions) prune.run(session.session_id, MAX_HEALTH_OBSERVATIONS_PER_SESSION);
+      });
+      maintenance.immediate();
+      this.nextObservationMaintenance = Date.now() + 60_000;
+    }
   }
 
   listHealthObservations(sessionId: string, limit = 720): HealthObservation[] {
-    return (this.db.prepare("SELECT payload_json FROM health_observations WHERE session_id = ? ORDER BY collected_at DESC LIMIT ?").all(sessionId, Math.max(1, Math.min(limit, 8640))) as Array<{ payload_json: string }>).map((row) => normalizeHealthObservation(parsePayload<Partial<HealthObservation>>(row.payload_json, {}), sessionId)).reverse();
+    return (this.observationStatement("SELECT payload_json FROM health_observations WHERE session_id = ? ORDER BY collected_at DESC LIMIT ?").all(sessionId, Math.max(1, Math.min(limit, 8640))) as Array<{ payload_json: string }>).map((row) => normalizeHealthObservation(parsePayload<Partial<HealthObservation>>(row.payload_json, {}), sessionId)).reverse();
   }
 
   /** Records a sample and advances the durable incident state for a pinned monitor. */
@@ -496,9 +512,18 @@ export class SqliteOperationsStore {
   }
 
   listFleetHealthOverview(): FleetHealthOverviewItem[] {
+    const observations = this.db.prepare(`SELECT o.session_id, o.payload_json FROM pinned_monitors p
+      JOIN health_observations o ON o.id = (SELECT i.id FROM health_observations i WHERE i.session_id = p.session_id ORDER BY i.collected_at DESC, i.id DESC LIMIT 1)`)
+      .all() as Array<{ session_id: string; payload_json: string }>;
+    const observationBySession = new Map(observations.map((row) => [row.session_id,
+      normalizeHealthObservation(parsePayload<Partial<HealthObservation>>(row.payload_json, {}), row.session_id)]));
+    const incidents = this.db.prepare("SELECT session_id, payload_json FROM health_incidents WHERE status IN ('open', 'acknowledged') ORDER BY last_detected_at DESC")
+      .all() as Array<{ session_id: string; payload_json: string }>;
+    const incidentBySession = new Map<string, HealthIncident>();
+    for (const row of incidents) if (!incidentBySession.has(row.session_id)) incidentBySession.set(row.session_id, parseIncident(row.payload_json, this.emptyIncident()));
     return this.listPinnedMonitors().map((monitor) => {
-      const observation = this.listHealthObservations(monitor.sessionId, 1).at(-1);
-      const activeIncident = this.getActiveHealthIncident(monitor.sessionId);
+      const observation = observationBySession.get(monitor.sessionId);
+      const activeIncident = incidentBySession.get(monitor.sessionId);
       const severity: HealthSeverity = !monitor.enabled
         ? "unmonitored"
         : observation?.connectionState === "needsAttention"
@@ -622,7 +647,7 @@ export class SqliteOperationsStore {
     };
   }
 
-  private getActiveHealthIncident(sessionId: string): HealthIncident | null {
+  getActiveHealthIncident(sessionId: string): HealthIncident | null {
     const row = this.db.prepare("SELECT payload_json FROM health_incidents WHERE session_id = ? AND status IN ('open', 'acknowledged') ORDER BY last_detected_at DESC LIMIT 1").get(sessionId) as { payload_json: string } | undefined;
     return row ? parseIncident(row.payload_json, this.emptyIncident()) : null;
   }

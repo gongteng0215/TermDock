@@ -174,7 +174,7 @@ docs/assets    README screenshots and product assets
 
 ## Status
 
-- The v0.1.55 release adds Alt+K Clear, terminal/input and transfer-UI optimizations, bounded WebGL residency and differential history writes. The Saber scenery/music features remain. It uses compiler, production-build and artifact checks; automated runtime, UI and installer smoke tests are skipped.
+- The v0.1.56 release keeps forms open on backdrop clicks, increases terminal scrollback to 100,000 lines, adds Alt+Shift+C to copy retained terminal text, and updates the Saber layout and animation. See the [release notes](RELEASE_NOTES.md).
 - Historical validation results are recorded in [Release Notes](RELEASE_NOTES.md).
 - Current packaging targets: macOS (`arm64`, `x64`) and Windows (`nsis`, `zip`).
 

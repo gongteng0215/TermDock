@@ -1,9 +1,15 @@
 import { ipcMain } from "electron";
+import { performanceMetrics } from "../../shared/performance-metrics.js";
 
 import type { CreatePortForwardInput, TerminalDimensions } from "../../shared/terminal.js";
 import { TerminalService } from "../terminal/terminal-service.js";
 
 export function registerTerminalHandlers(terminalService: TerminalService): void {
+  ipcMain.on("terminal:outputParsed", (event, tabId: unknown, generation: unknown, sequence: unknown) => {
+    if (event.senderFrame !== event.sender.mainFrame || typeof tabId !== "string" ||
+        typeof generation !== "string" || typeof sequence !== "number") return;
+    terminalService.acknowledgeOutput(tabId, generation, sequence, event.sender);
+  });
   ipcMain.handle(
     "terminal:connect",
     async (event, tabId: string, sessionId: string, dimensions?: TerminalDimensions) =>
@@ -14,6 +20,7 @@ export function registerTerminalHandlers(terminalService: TerminalService): void
   );
   ipcMain.on("terminal:input", (event, tabId: unknown, data: unknown) => {
     if (event.senderFrame !== event.sender.mainFrame || typeof tabId !== "string" || typeof data !== "string") return;
+    const started = performanceMetrics.start();
     void terminalService.write(tabId, data, event.sender).catch(() => {
       if (!event.sender.isDestroyed()) {
         // A failed keystroke must not report a disconnected session or echo
@@ -21,6 +28,9 @@ export function registerTerminalHandlers(terminalService: TerminalService): void
         event.sender.send("terminal:event", { type: "input-error", tabId, message: "Terminal input could not be sent." });
       }
     });
+    // write() calls the channel synchronously before returning its Promise.
+    // This excludes IPC queue time, socket flush and remote echo.
+    performanceMetrics.finish("terminal.input.write.ms", started);
   });
   ipcMain.handle(
     "terminal:respondHostKeyPrompt",

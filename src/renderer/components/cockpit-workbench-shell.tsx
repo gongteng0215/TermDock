@@ -1,4 +1,5 @@
 import type { ComponentProps, CSSProperties, ReactNode } from "react";
+import { useTransferProgressLabels } from "../transfer-progress-source";
 import {
   Activity,
   ArrowUpDown,
@@ -131,7 +132,8 @@ function CockpitTransferStrip({
     uploadPanel.transfers.find((transfer) => transfer.status === "completed") ??
     downloadPanel.transfers.find((transfer) => transfer.status === "completed") ??
     null;
-  const progressPercent = primary ? parseProgressPercent(primary.progressLabel) : null;
+  const liveLabels = useTransferProgressLabels(primary);
+  const progressPercent = primary ? parseProgressPercent(liveLabels.progressLabel ?? primary.progressLabel) : null;
   const isComplete = primary?.status === "completed";
   const directionLabel =
     primary == null
@@ -156,8 +158,8 @@ function CockpitTransferStrip({
       >
         <CloudUpload aria-hidden="true" size={22} strokeWidth={1.8} />
         <span className="cockpit-transfer-strip__file">
-          <strong>{primary?.name ?? "Transfers idle"}</strong>
-          <small>{notice?.message ?? directionLabel}</small>
+          <strong title={primary?.name ?? "Transfers idle"}>{primary?.name ?? "Transfers idle"}</strong>
+          <small title={notice?.message ?? directionLabel}>{notice?.message ?? directionLabel}</small>
         </span>
         {!compact || primary ? <span
           className="cockpit-transfer-strip__progress"
@@ -168,15 +170,15 @@ function CockpitTransferStrip({
           }
         >
           <i />
-          <small>{primary?.progressLabel ?? "0 active tasks"}</small>
+          <small>{liveLabels.progressLabel ?? "0 active tasks"}</small>
         </span> : null}
         {isComplete ? <Check aria-hidden="true" size={18} strokeWidth={2.2} /> : compact ? null : <span />}
       </button>
       <div className="cockpit-transfer-strip__count">
-        <small>UPLOADS</small>
+        <small title="Uploads">{compact ? "UP" : "UPLOADS"}</small>
         {compact ? <span className="cockpit-transfer-strip__compact-counts">
-          <span>Running <b>{uploadRunning}</b></span>
-          <span>Queued <b>{uploadQueued}</b></span>
+          <span title="Running uploads">R <b>{uploadRunning}</b></span>
+          <span title="Queued uploads">Q <b>{uploadQueued}</b></span>
         </span> : <><strong>{uploadActive}</strong><span>
           Running {uploadRunning}
           <br />
@@ -184,10 +186,10 @@ function CockpitTransferStrip({
         </span></>}
       </div>
       <div className="cockpit-transfer-strip__count">
-        <small>DOWNLOADS</small>
+        <small title="Downloads">{compact ? "DOWN" : "DOWNLOADS"}</small>
         {compact ? <span className="cockpit-transfer-strip__compact-counts">
-          <span>Running <b>{downloadRunning}</b></span>
-          <span>Queued <b>{downloadQueued}</b></span>
+          <span title="Running downloads">R <b>{downloadRunning}</b></span>
+          <span title="Queued downloads">Q <b>{downloadQueued}</b></span>
         </span> : <><strong>{downloadActive}</strong><span>
           Running {downloadRunning}
           <br />
@@ -327,6 +329,7 @@ function CockpitBottomDock({
               active === id ? "cockpit-bottom-dock__item is-active" : "cockpit-bottom-dock__item"
             }
             data-dock-id={id}
+            title={label}
             key={id}
             onClick={() => handleSelect(id)}
             type="button"
@@ -377,7 +380,7 @@ export function CockpitWorkbenchShell({
         <div className="cockpit-stage">
           <aside className="cockpit-rail cockpit-rail--left">
             <CockpitModule focus={activeDock === "files"} testId="cockpit-files" title="SFTP FILES">
-              <SftpExplorerSection {...sftpExplorerSectionProps} />
+              <SftpExplorerSection {...sftpExplorerSectionProps} compactChrome={saberTheme} />
             </CockpitModule>
           </aside>
           <div className="cockpit-center">
@@ -416,7 +419,7 @@ export function CockpitWorkbenchShell({
           </div>
           <aside className="cockpit-rail cockpit-rail--right">
             <CockpitModule focus={false} testId="cockpit-sessions" title="SESSIONS">
-              <SessionsInspectorSection {...sessionsInspectorSectionProps} />
+              <SessionsInspectorSection {...sessionsInspectorSectionProps} compactChrome={saberTheme} />
             </CockpitModule>
             <CockpitModule
               focus={activeDock === "monitor"}
@@ -479,9 +482,9 @@ export function CockpitWorkbenchShell({
                 </>
               }
             >
-              <ServerHealthInspectorSection {...serverHealthInspectorSectionProps}>
+              {!saberTheme || activeDock === "monitor" ? <ServerHealthInspectorSection {...serverHealthInspectorSectionProps}>
                 <ServerHealthInspectorContent {...serverHealthInspectorContentProps} />
-              </ServerHealthInspectorSection>
+              </ServerHealthInspectorSection> : null}
             </CockpitModule>
             <CockpitModule
               focus={

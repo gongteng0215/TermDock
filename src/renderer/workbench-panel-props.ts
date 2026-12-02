@@ -9,6 +9,7 @@ import type {
 } from "react";
 
 import type { SessionRecord } from "../shared/session";
+import { lazyRows } from "./lazy-rows";
 import type { SftpDirectoryListResult, SftpEntry } from "../shared/sftp";
 import type { TerminalTab } from "./terminal-workspace-types";
 import {
@@ -375,12 +376,15 @@ function buildSftpExplorerSectionPropsUncached({
       ? `Deleting ${sftpDeleteProgress.kind === "directory" ? "directory" : "file"} "${sftpDeleteProgress.name}"...`
       : null,
     directorySizeLabel: `Current directory size: ${formatExactByteCount(sftpSummary.totalSize)} (${formatTransferBytes(sftpSummary.totalSize)})`,
+    compactEntrySummaryLabel: `${sftpSummary.fileCount} files · ${sftpSummary.directoryCount} folders`,
+    compactDirectorySizeLabel: formatTransferBytes(sftpSummary.totalSize),
     dropActive: sftpDropActive,
     emptyStateLabel:
       sftpSummary.entryCount === 0
         ? "This directory is empty."
         : "No entries match the current filters.",
-    entries: visibleSftpEntries.map((entry) => ({
+    entryIds: visibleSftpEntries.map((entry) => `${entry.path}-${entry.modifiedAt ?? ""}`),
+    entries: lazyRows(visibleSftpEntries, (entry) => ({
       compactSizeLabel: entry.kind === "directory" ? "Folder" : formatTransferBytes(entry.size),
       group: entry.group,
       id: `${entry.path}-${entry.modifiedAt ?? ""}`,
